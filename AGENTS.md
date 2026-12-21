@@ -25,6 +25,10 @@ src/snake/face.py      the face's timing and state: look, blink, mouth, tongue. 
 src/snake/particles.py flying specks for effects (position, velocity, life). No pygame.
 src/snake/synth.py     the sound effects, made from maths (no audio files). No pygame.
 src/snake/audio.py     plays the synth sounds through the pygame mixer; silent if there is no device
+src/snake/settings.py  Difficulty (name -> move interval) and Settings; load/save as JSON. No pygame.
+src/snake/menu.py      what each menu shows: Panel and Row data for the title, pause, game-over and settings screens. No pygame.
+src/snake/ui.py        fonts (bundled, cached) and drawing a Panel: rows, arrows, key caps
+src/snake/assets/      fonts/ holds Lilita One and Varela Round, with their OFL licences
 src/snake/sprites.py   surfaces drawn once at start: the board and the apple
 src/snake/render.py    drawing each frame
 src/snake/app.py       window, input handling, main loop, fixed-timestep clock
@@ -41,7 +45,7 @@ docs/ROADMAP.md        what is built and what is planned
 - `Game` keeps `previous_snake` and `grew` from the last move so the renderer can slide between the two states (`motion.snake_path`). Anything new that changes the snake must keep these right.
 - Motion and animation maths goes in pure modules with unit tests; `render.py` only draws what they return.
 - The fixed-timestep loop avoids `pygame.time.set_timer`, which pygbag lacks, so it suits a future web build.
-- A test checks that `snake.game`, `snake.layout`, `snake.motion`, `snake.face`, `snake.particles` and `snake.synth` import without pygame. Keep it that way.
+- A test checks that `snake.game`, `snake.layout`, `snake.motion`, `snake.face`, `snake.particles`, `snake.synth`, `snake.settings` and `snake.menu` import without pygame. Keep it that way.
 
 ## Conventions
 
@@ -69,3 +73,12 @@ docs/ROADMAP.md        what is built and what is planned
 - Effects are driven by `_track_effects` once per frame: eating queues a burst that fires as the head arrives (`BURST_AT_PROGRESS`); dying starts the death animation (white flash, shake, bits, then the body falls away from the tail, X eyes) and delays the game-over panel; winning throws confetti; a new game clears them all. Pausing and resuming must not clear or restart anything.
 - Sounds are synthesised in `synth.py` and played from memory, so there is nothing to bundle or license. `Audio` re-initialises the mixer to the synth's format (22.05 kHz, mono) and catches `pygame.error`, so a machine without a sound device plays silently. Add a sound by adding it to `make_sounds` and mapping an event to it in `audio.EVENT_SOUNDS`.
 - The window pauses itself when it loses focus.
+
+## Menus, settings and text
+
+- The speed is no longer a constant: each `Difficulty` has its own `interval_ms` (Easy 350, Regular 250, Hard 180, Expert 125). `App.interval_ms` is copied from the settings when a game starts, so changing difficulty from the pause menu applies to the next game only.
+- `menu.py` decides what a screen says (`game_panel`, `settings_panel` return a `Panel`); `ui.draw_panel` draws it; `App` owns the selection and the page (`Page.GAME` or `Page.SETTINGS`) and passes the renderer a `View`. To add a menu row: add its id in `menu.py`, handle it in `App._choose` or `_change_setting`, and give it a line in the panel.
+- Enter on the title starts the game because "Play" is highlighted first. The highlight resets when the game's status changes.
+- Settings are saved to `settings.json` in the per-user folder from `pygame.system.get_pref_path("snake-game", "fake-snake")`, written to a temporary file and renamed. A missing or damaged file means defaults; a write failure is ignored. **`App()` with no `settings_path` never reads or writes a file**, so tests pass `settings_path=tmp_path / "settings.json"` when they want persistence.
+- Fonts are bundled (Lilita One for headings, buttons and the score; Varela Round for small text) because a web build has no system fonts. Keep each font's licence beside it. `Fonts` caches the fonts and the rendered text, so draw text through it and never build a font per frame.
+- The title panel sits at the top of the board so it does not cover the snake's start cell; a test checks that. Keep new title content short enough to stay clear of it.

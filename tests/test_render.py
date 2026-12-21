@@ -8,6 +8,7 @@ import pytest
 from snake import constants as c
 from snake.game import Direction, Game, Grid, Status
 from snake.layout import cell_rects
+from snake.menu import View, game_panel
 from snake.motion import snake_path
 from snake.render import Renderer
 
@@ -349,25 +350,41 @@ def test_a_dead_snake_has_crosses_for_eyes(renderer, game):
     assert dark  # the strokes of the crosses
 
 
-def message_panel_visible(renderer):
-    x = c.BOARD_ORIGIN[0] + c.BOARD_WIDTH // 2
-    y = c.BOARD_ORIGIN[1] + int(c.BOARD_HEIGHT * c.MESSAGE_HEIGHT)
-    return renderer.screen.get_at((x - 150, y - 55)).r < 25  # the dark panel's top padding
+def draw_with_panel(renderer, game, now_ms=0, progress=1.0):
+    renderer.draw(game, progress, now_ms, View(panel=game_panel(game.status)))
+
+
+def panel_visible(renderer):
+    """Whether the dark menu panel is on screen: look just inside its top edge."""
+    x = c.BOARD_ORIGIN[0] + c.BOARD_WIDTH // 2 - 170
+    y = c.BOARD_ORIGIN[1] + c.PANEL_TOP + 6
+    return renderer.screen.get_at((x, y)).r < 25
 
 
 def test_the_game_over_panel_waits_for_the_death_animation(renderer, game):
     game.food = (0, 0)
     game.status = Status.LOST
-    run_frames(renderer, game, 5)
-    assert not message_panel_visible(renderer)
-    run_frames(renderer, game, 60, start=80)
-    assert message_panel_visible(renderer)
+    now = 0
+    for _ in range(5):
+        now += 16
+        draw_with_panel(renderer, game, now)
+    assert not panel_visible(renderer)
+    for _ in range(60):
+        now += 16
+        draw_with_panel(renderer, game, now)
+    assert panel_visible(renderer)
 
 
 def test_the_title_panel_shows_before_the_game(renderer, game):
     game.status = Status.READY
-    run_frames(renderer, game, 1)
-    assert message_panel_visible(renderer)
+    draw_with_panel(renderer, game)
+    assert panel_visible(renderer)
+
+
+def test_no_panel_is_drawn_while_playing(renderer, game):
+    game.food = (0, 0)
+    renderer.draw(game, 1.0, 0, View(panel=game_panel(game.status)))
+    assert not panel_visible(renderer)
 
 
 def test_pausing_darkens_the_board_and_shows_a_panel(renderer, game):
@@ -376,10 +393,10 @@ def test_pausing_darkens_the_board_and_shows_a_panel(renderer, game):
     probe = (c.BOARD_ORIGIN[0] + 10, c.BOARD_ORIGIN[1] + c.BOARD_HEIGHT - 20)
     lit = renderer.screen.get_at(probe)
     game.pause()
-    run_frames(renderer, game, 1, start=16)
+    draw_with_panel(renderer, game, 16)
     dimmed = renderer.screen.get_at(probe)
     assert dimmed.g < lit.g - 30
-    assert message_panel_visible(renderer)
+    assert panel_visible(renderer)
 
 
 def test_pausing_does_not_clear_effects_and_resuming_does_not_restart_them(renderer, game):
@@ -411,7 +428,15 @@ def test_winning_throws_confetti(renderer, game):
 
 def test_sound_off_is_shown_while_muted(renderer, game):
     game.food = (0, 0)
-    renderer.draw(game, 1.0, 0, muted=False)
+    renderer.draw(game, 1.0, 0, View(muted=False))
     plain = pygame.image.tobytes(renderer.screen, "RGB")
-    renderer.draw(game, 1.0, 0, muted=True)
+    renderer.draw(game, 1.0, 0, View(muted=True))
+    assert pygame.image.tobytes(renderer.screen, "RGB") != plain
+
+
+def test_the_difficulty_is_shown_in_the_score_bar(renderer, game):
+    game.food = (0, 0)
+    renderer.draw(game, 1.0, 0, View(difficulty=""))
+    plain = pygame.image.tobytes(renderer.screen, "RGB")
+    renderer.draw(game, 1.0, 0, View(difficulty="Expert"))
     assert pygame.image.tobytes(renderer.screen, "RGB") != plain
