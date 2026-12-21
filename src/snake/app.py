@@ -4,7 +4,7 @@ import pygame
 
 from snake import constants as c
 from snake.game import Direction, Game, Grid
-from snake.layout import cell_rects, grid_lines
+from snake.layout import cell_rects
 from snake.render import Renderer
 
 KEY_DIRECTIONS = {
@@ -22,10 +22,9 @@ class App:
         self.clock = pygame.time.Clock()
         self.screen = pygame.display.set_mode(c.SCREEN_SIZE)
 
-        rects = cell_rects(c.SCREEN_SIZE, c.LINE_WIDTH, c.CELL_SIZE)
-        lines = grid_lines(c.SCREEN_SIZE, c.LINE_WIDTH, c.CELL_SIZE)
-        self.game = Game(Grid(columns=len(rects[0]), rows=len(rects)), c.START_POSITION)
-        self.renderer = Renderer(self.screen, rects, lines)
+        rects = cell_rects(c.COLUMNS, c.ROWS, c.CELL_SIZE, c.GAP, c.BOARD_ORIGIN)
+        self.game = Game(Grid(c.COLUMNS, c.ROWS), c.START_POSITION)
+        self.renderer = Renderer(self.screen, rects)
         self.elapsed_ms = 0  # time since the last move
 
     def run(self) -> None:
@@ -37,7 +36,7 @@ class App:
                 self.handle(event)
 
             self.update(dt)
-            self.renderer.draw(self.game, self.progress)
+            self.renderer.draw(self.game, self.progress, pygame.time.get_ticks())
             # After a long stall (a dragged window, say) move at most once, not in a burst.
             dt = min(self.clock.tick(c.FPS), c.MOVE_INTERVAL_MS)
 

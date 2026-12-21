@@ -4,37 +4,17 @@ Point = tuple[int, int]
 Rect = tuple[int, int, int, int]  # left, top, width, height
 
 
-def grid_lines(size: tuple[int, int], line_width: int, cell_size: int) -> list[tuple[Point, Point]]:
-    """Return the (start, end) points of every vertical and horizontal grid line."""
-    width, height = size
-    step = cell_size + line_width
-    lines = [((x, 0), (x, height)) for x in range(cell_size, width, step)]
-    lines += [((0, y), (width, y)) for y in range(cell_size, height, step)]
-    return lines
+def cell_rects(
+    columns: int, rows: int, cell_size: int, gap: int, origin: Point = (0, 0)
+) -> list[list[Rect]]:
+    """Return the pixel rect of each cell, as rows of columns: rects[y][x].
 
-
-def _spans(length: int, line_width: int, cell_size: int) -> list[tuple[int, int]]:
-    """Return (start, width) for each cell along an axis of the given length.
-
-    Cells are cell_size - 1 wide and line_width + 1 apart from the next one. The
-    last cell is cut short to end on the final pixel, so it can be narrower.
+    Cells are cell_size squares with gap pixels between them; origin is the
+    top-left corner of the first cell.
     """
-    spans = []
-    start = 0
-    while start < length:
-        end = start + cell_size
-        if end > length:
-            end = length - 1
-        if end >= length:
-            break
-        spans.append((start, end - 1 - start))
-        start += cell_size + line_width
-    return spans
-
-
-def cell_rects(size: tuple[int, int], line_width: int, cell_size: int) -> list[list[Rect]]:
-    """Return the pixel rect of each cell, as rows of columns: rects[y][x]."""
-    width, height = size
-    columns = _spans(width, line_width, cell_size)
-    rows = _spans(height, line_width, cell_size)
-    return [[(left, top, w, h) for left, w in columns] for top, h in rows]
+    ox, oy = origin
+    step = cell_size + gap
+    return [
+        [(ox + x * step, oy + y * step, cell_size, cell_size) for x in range(columns)]
+        for y in range(rows)
+    ]
