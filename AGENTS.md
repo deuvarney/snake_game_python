@@ -105,3 +105,29 @@ docs/ROADMAP.md        what is built and what is planned
 - `web/page.tmpl` is pygbag 0.9.3's default page with our loading screen (animated snake and apple, a title that bounces in, a progress bar fed by the real download progress, fading into the game when `main.py` calls `hide_splash()`). Compare it with the new default when upgrading pygbag. Avoid `{{` and `{%` in it: it is a template. `tools/build_web.py` copies the Lilita One font next to the page for the title.
 - A Python error in the browser leaves the last frame on screen. `src/main.py` sends the traceback to the console and the smoke test reads it ("game: started" and no "Traceback").
 - Chromium driven by a script allows sound without a click, a visitor's browser does not; the smoke test blocks `play()` until the first input to behave like one.
+
+## How we build things
+
+- **Keep the rules, the drawing and the interface apart.** `game.py` knows nothing about pixels, sound, menus or timing. Everything that is only about how it looks or feels (effects, the face, the get-ready count, the corner button) lives in `App`, the renderer or a pure module, and reads the game's state. Pure modules (no pygame) hold the maths and the data and have unit tests; `render.py` and `ui.py` only draw what they return.
+- **One source of geometry.** A menu is data (`menu.py`), measured once (`ui.panel_layout`), then both drawn and hit-tested from the same numbers. Do the same for anything clickable.
+- **Seams for tests.** `App(sound=False, store=None)` touches no sound device and no files. Inject randomness and storage; never reach for globals.
+- **Look at it.** Render frames offscreen (dummy driver, `pygame.image.save`) and view them before calling a visual change done. For the browser, drive the real build in headless Chromium (Playwright), take screenshots, and read the console.
+- **Measure before optimising, and again after.** Time `Renderer.draw` in the browser build, not only on the desktop (see issues #4 and #5).
+- **Small steps, one change per issue.** Work in stacked branches with a pull request each; a pull request closes its issues; `docs/ROADMAP.md` is the overview and the issues hold the detail. Bug fixes come with a test that failed first.
+- **Tell the user what was not checked** (sound heard by a person, Safari, a real phone, a workflow that has not run yet).
+
+## What to avoid (each of these cost us time)
+
+- **Pinning something to the board when it should ride with the body.** The back markings first used distance travelled, so the snake slid under them. Measure from the head along the snake's own path (`motion.mark_distances`).
+- **Closing and re-opening the mixer in the browser.** It stalled the game loop on about one load in ten. Convert the sounds to the mixer's format (`synth.to_format`).
+- **`pygame.time.set_timer`, blocking waits, or a loop that never awaits.** None of them work in pygbag. Use the fixed-timestep loop and `await asyncio.sleep(0)`.
+- **Syntax newer than Python 3.12**, which is what the browser runs, and `{{` or `{%` in `web/page.tmpl` (it is a template).
+- **Building surfaces or fonts every frame.** Pre-render, cache, and bound the cache.
+- **A dialog that changes size when a value changes.** Give a panel with changing text a `min_width` wide enough for its longest text, and test every combination.
+- **Tests that race a moving game.** The snake dies into the wall in about 1.5 s, so a screenshot loop can miss what it looks for. Test against a static screen (the settings page, a paused game) or step the game by hand.
+- **Probing pixels where text or icons are.** A button's centre is covered by its bars; probe a plain spot. Compare layout numbers from `panel_layout` rather than guessing positions.
+- **Assuming headless Chromium behaves like a visitor's browser.** It lets sound play without a click; the smoke test blocks `play()` until the first input to match real browsers.
+- **Running scripts that splice text into documents without reading the result.** We once duplicated a block of `AGENTS.md` that way. Read the diff.
+- **Fonts that look fine in a browser but thin in pygame** (Nunito's variable font). Try the font in the game before adopting it, and keep its licence beside it.
+- **Treating "the tests pass" as "it works".** The browser stall, and the dialog that grew were both invisible to the unit tests.
+- **Pushing, opening pull requests or issues, enabling Pages, or merging without being asked.** These leave the machine; ask first.
