@@ -197,11 +197,14 @@ def test_restart_resets_state(game):
     assert game.head == (6, 4)
 
 
-def test_rules_and_layout_do_not_import_pygame():
+def test_rules_layout_motion_and_face_do_not_import_pygame():
     import subprocess
     import sys
 
-    code = "import sys, snake.game, snake.layout; sys.exit('pygame' in sys.modules)"
+    code = (
+        "import sys, snake.game, snake.layout, snake.motion, snake.face;"
+        " sys.exit('pygame' in sys.modules)"
+    )
     result = subprocess.run(
         [sys.executable, "-c", code], capture_output=True, env={"PYTHONPATH": "src"}
     )

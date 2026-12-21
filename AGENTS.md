@@ -37,13 +37,8 @@ docs/ROADMAP.md        what is built and what is planned
 - `Game.steer()` only queues a turn (two at most); `Game.step()` makes it. Turns straight back are ignored unless the snake is one cell. Nothing moves the snake except `step()`.
 - `Game` keeps `previous_snake` and `grew` from the last move so the renderer can slide between the two states (`motion.snake_path`). Anything new that changes the snake must keep these right.
 - Motion and animation maths goes in pure modules with unit tests; `render.py` only draws what they return.
-- Rules tick on a fixed timestep: `App.update(dt)` makes a move each time `MOVE_INTERVAL_MS` has passed, and drawing happens every frame with `progress` (0 to 1) through the current move. There are no pygame timers.
-- `Game.steer()` only queues a turn (two at most); `Game.step()` makes it. Turns straight back are ignored unless the snake is one cell. Nothing moves the snake except `step()`.
-- `Game` keeps `previous_snake` and `grew` from the last move so the renderer can slide between the two states (`motion.snake_path`). Anything new that changes the snake must keep these right.
-- Motion and animation maths goes in pure modules with unit tests; `render.py` only draws what they return.
-- The last grid column and row are narrower than the rest (44 and 46 px against 49). `layout.py` reproduces the original grid exactly.
 - The fixed-timestep loop avoids `pygame.time.set_timer`, which pygbag lacks, so it suits a future web build.
-- A test checks that `snake.game` and `snake.layout` import without pygame. Keep it that way.
+- A test checks that `snake.game`, `snake.layout`, `snake.motion` and `snake.face` import without pygame. Keep it that way.
 
 ## Conventions
 
@@ -61,4 +56,4 @@ docs/ROADMAP.md        what is built and what is planned
 - Checking a visual change: render frames offscreen (dummy driver, `pygame.image.save`) and look at them.
 - The face (`face.py`) is cosmetic: it has its own `random.Random` and never touches the game's. The renderer updates it each frame with the time since the last frame (capped at `FACE_MAX_DT_MS`), which way the head points (`motion.heading`, taken from the smoothed path so it turns gradually) and the vector to the food. Eyes follow the food, the mouth opens when food is close and ahead, the tongue flicks every few seconds (sooner near food, and after eating).
 - **Digestion is a rule, not just an animation.** Eating scores a point and puts a meal at the head (`Game.meals`, the index of the cell each is in). Each move shifts every meal one cell down the body; when one reaches the tail the tail stays put that move and the snake grows by one. So length lags eating by about the snake's length in moves. Consequences: while a meal is in the tail's cell, entering the tail's cell is a collision; the game is won when snake length plus meals equals the number of cells (the snake will fill the board once digested); `Game.grew` means "the tail stayed", not "food was eaten", and `Game.last_eaten` is the food just eaten.
-- The renderer puts a meal in cell `i` at distance `progress + i - 1` from the head, so it moves with the body (`motion.bulge_scales` makes the body wider there). The eaten apple shrinks away while the head arrives and the new one grows in.
+- The renderer puts a meal in cell `i` at distance `progress + i - 1` from the head (`motion.bulge_scales` makes the body wider there). The cells shift back one as the meal's index goes up one, so on the board the swelling stays where the food was eaten while the body glides through it; that is how this mechanic looks in every snake game. The eaten apple shrinks away while the head arrives and the new one grows in.
