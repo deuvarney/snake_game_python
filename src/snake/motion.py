@@ -3,6 +3,7 @@
 Coordinates here are in cells, with a cell's centre at (column + 0.5, row + 0.5).
 """
 
+import math
 from collections.abc import Sequence
 
 from snake.game import Position
@@ -75,4 +76,31 @@ def resample(points: Sequence[Point], spacing: float) -> list[Point]:
         carried = length - (travelled - spacing)
     if out[-1] != points[-1]:
         out.append(points[-1])
+    return out
+
+
+def mark_distances(travelled: float, spacing: float, length: float) -> list[float]:
+    """Distances from the head at which markings on the snake's back lie.
+
+    The markings are fixed to the body: they sit every `spacing` along it, and as the
+    snake has travelled `travelled` cells they have slid that far back from the head.
+    Only those within `length` of the head are returned, nearest first.
+    """
+    first = math.ceil((travelled - length) / spacing)
+    last = math.floor(travelled / spacing)
+    return [travelled - k * spacing for k in range(last, first - 1, -1)]
+
+
+def points_at(points: Sequence[Point], distances: Sequence[float]) -> list[Point]:
+    """The points lying the given distances along the path. Distances must be ascending."""
+    out: list[Point] = []
+    wanted = iter(distances)
+    target = next(wanted, None)
+    walked = 0.0
+    for a, b in zip(points, points[1:], strict=False):
+        length = math.dist(a, b)
+        while target is not None and target <= walked + length:
+            out.append(_lerp(a, b, (target - walked) / length) if length else a)
+            target = next(wanted, None)
+        walked += length
     return out

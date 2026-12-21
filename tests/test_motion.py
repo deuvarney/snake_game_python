@@ -4,7 +4,7 @@ import math
 
 import pytest
 
-from snake.motion import resample, smooth, snake_path
+from snake.motion import mark_distances, points_at, resample, smooth, snake_path
 
 
 def length(points):
@@ -99,3 +99,34 @@ def test_resample_spaces_points_evenly_and_keeps_both_ends():
 
 def test_resample_of_a_point_is_that_point():
     assert resample([(2.0, 2.0), (2.0, 2.0)], 0.1) == [(2.0, 2.0)]
+
+
+# --- markings on the back ----------------------------------------------------------------
+
+
+def test_marks_are_spaced_evenly_along_the_snake():
+    marks = mark_distances(travelled=5.3, spacing=1.0, length=4.0)
+    assert marks == pytest.approx([0.3, 1.3, 2.3, 3.3])
+
+
+def test_marks_slide_back_from_the_head_as_the_snake_travels():
+    before = mark_distances(5.3, 1.0, 4.0)
+    after = mark_distances(5.5, 1.0, 4.0)
+    assert after[:4] == pytest.approx([d + 0.2 for d in before[:4]])
+
+
+def test_a_mark_that_leaves_the_tail_is_replaced_by_one_leaving_the_head():
+    marks = mark_distances(5.95, 1.0, 4.0)
+    assert marks[0] == pytest.approx(0.95)
+    marks = mark_distances(6.0, 1.0, 4.0)
+    assert marks[0] == pytest.approx(0.0)  # a new mark has just come out of the head
+
+
+def test_points_at_follow_the_path_round_a_corner():
+    path = [(0.0, 0.0), (2.0, 0.0), (2.0, 2.0)]
+    points = points_at(path, [0.0, 1.0, 2.0, 3.5, 4.0])
+    assert points == [(0.0, 0.0), (1.0, 0.0), (2.0, 0.0), (2.0, 1.5), (2.0, 2.0)]
+
+
+def test_points_at_ignores_distances_beyond_the_end():
+    assert points_at([(0.0, 0.0), (1.0, 0.0)], [0.5, 3.0]) == [(0.5, 0.0)]

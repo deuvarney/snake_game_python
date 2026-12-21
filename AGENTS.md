@@ -19,9 +19,10 @@ CI (`.github/workflows/test.yml`) runs `ruff check`, `ruff format --check` and `
 ```
 src/main.py            entry point only
 src/snake/game.py      rules: Grid, Game, Direction, Status. Must not import pygame.
-src/snake/layout.py    pixel geometry of the board (plain tuples). Must not import pygame.
+src/snake/layout.py    pixel rect of each cell (plain tuples). Must not import pygame.
 src/snake/motion.py    smooth movement between cells: path, corner rounding, resampling. No pygame.
-src/snake/render.py    drawing
+src/snake/sprites.py   surfaces drawn once at start: the board and the apple
+src/snake/render.py    drawing each frame
 src/snake/app.py       window, input handling, main loop, fixed-timestep clock
 src/snake/constants.py tuning values: sizes, timing, colours, text positions
 tests/                 conftest.py selects the dummy SDL drivers before pygame loads
@@ -30,7 +31,11 @@ docs/ROADMAP.md        what is built and what is planned
 
 ## Things to know
 
-- Positions are `(column, row)` tuples. `layout.cell_rects(...)[row][column]` gives the pixel rect.
+- Positions are `(column, row)` tuples. `layout.cell_rects(...)[row][column]` gives the pixel rect. The window is the board plus a frame and a score bar; all sizes derive from `COLUMNS`, `ROWS`, `CELL_SIZE`, `GAP`, `MARGIN` and `HUD_HEIGHT` in `constants.py`.
+- Rules tick on a fixed timestep: `App.update(dt)` makes a move each time `MOVE_INTERVAL_MS` has passed, and drawing happens every frame with `progress` (0 to 1) through the current move. There are no pygame timers.
+- `Game.steer()` only queues a turn (two at most); `Game.step()` makes it. Turns straight back are ignored unless the snake is one cell. Nothing moves the snake except `step()`.
+- `Game` keeps `previous_snake` and `grew` from the last move so the renderer can slide between the two states (`motion.snake_path`). Anything new that changes the snake must keep these right.
+- Motion and animation maths goes in pure modules with unit tests; `render.py` only draws what they return.
 - Rules tick on a fixed timestep: `App.update(dt)` makes a move each time `MOVE_INTERVAL_MS` has passed, and drawing happens every frame with `progress` (0 to 1) through the current move. There are no pygame timers.
 - `Game.steer()` only queues a turn (two at most); `Game.step()` makes it. Turns straight back are ignored unless the snake is one cell. Nothing moves the snake except `step()`.
 - `Game` keeps `previous_snake` and `grew` from the last move so the renderer can slide between the two states (`motion.snake_path`). Anything new that changes the snake must keep these right.
@@ -45,3 +50,11 @@ docs/ROADMAP.md        what is built and what is planned
 - Tuning values go in `constants.py`, not inline.
 - A bug fix comes with a test that failed before it.
 - Format with Ruff, in its own commit when it touches many lines.
+
+## Drawing
+
+- The board and the apple are pre-rendered once in `sprites.py` (drawn at 4x, scaled down for smooth edges). Do not build surfaces or fonts per frame.
+- The snake is drawn per frame onto a transparent layer covering only its bounding box at 2x (`SUPERSAMPLE`), then scaled down and blitted. The layer holds the shadow, then the body as discs drawn layer by layer, each shifted toward the light (`BODY_LAYERS`), then the spine markings, then the head. Anything new on the snake (eyes, tongue) goes on this layer.
+- The spine markings are fixed to the body (`motion.mark_distances`, using `Game.moves`), which is what makes the snake look like it slides along itself. Keep `Game.moves` counting every successful move.
+- Light comes from the top left (`LIGHT`), for the snake, the apple and the shadows alike.
+- Checking a visual change: render frames offscreen (dummy driver, `pygame.image.save`) and look at them.

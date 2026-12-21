@@ -1,39 +1,79 @@
-"""Tuning values: sizes, timing, colours and where text goes."""
+"""Tuning values: sizes, timing, colours and fonts."""
 
-# Window and grid
-SCREEN_WIDTH = 640
-SCREEN_HEIGHT = 480
-SCREEN_SIZE = (SCREEN_WIDTH, SCREEN_HEIGHT)
+# Board: cells of CELL_SIZE pixels with GAP pixels between them, inside a frame
+COLUMNS = 12
+ROWS = 9
 CELL_SIZE = 50
-LINE_WIDTH = 4
+GAP = 4
+MARGIN = 24  # frame on the left, right and bottom
+HUD_HEIGHT = 48  # frame on top, with the score
+BOARD_DEPTH = 8  # how thick the raised board looks, below it
+BOARD_WIDTH = COLUMNS * CELL_SIZE + (COLUMNS - 1) * GAP
+BOARD_HEIGHT = ROWS * CELL_SIZE + (ROWS - 1) * GAP
+BOARD_ORIGIN = (MARGIN, HUD_HEIGHT)
+SCREEN_WIDTH = BOARD_WIDTH + 2 * MARGIN
+SCREEN_HEIGHT = HUD_HEIGHT + BOARD_HEIGHT + MARGIN
+SCREEN_SIZE = (SCREEN_WIDTH, SCREEN_HEIGHT)
 CAPTION = "Fake Snake"
 
 # Timing
 FPS = 60
 MOVE_INTERVAL_MS = 250  # one cell per move; the snake slides between cells in this time
 
-# Snake drawing
-BODY_RADIUS = 20  # pixels
-PATH_SPACING = 0.08  # cells between the circles the body is drawn from
-
 # Rules
 START_POSITION = (6, 4)
 
+# Drawing the snake
+BODY_RADIUS = 20  # pixels
+HEAD_RADIUS = 22
+PATH_SPACING = 0.07  # cells between the circles the body is drawn from; small enough to look smooth
+SUPERSAMPLE = 2  # the snake is drawn this many times larger, then scaled down, to smooth edges
+MARK_SPACING = 0.9  # cells between the markings along the back
+SHADOW_OFFSET = (6, 9)  # pixels
+LIGHT = (-0.35, -0.45)  # which way the light comes from, as a fraction of a radius
+
+# Food
+FOOD_RADIUS = 17
+BOB_HEIGHT = 3  # pixels
+BOB_SPEED = 0.8  # bobs per second
+
 # Colours (red, green, blue)
 Colour = tuple[int, int, int]
-TEAL: Colour = (36, 188, 168)
-BLACK: Colour = (0, 0, 0)
+FRAME: Colour = (24, 40, 48)
+FRAME_EDGE: Colour = (14, 24, 30)
+BOARD_SIDE: Colour = (14, 90, 84)
+GROOVE: Colour = (22, 132, 120)
+TILE_A: Colour = (44, 200, 178)
+TILE_B: Colour = (38, 186, 166)
+TILE_LIGHT: Colour = (96, 226, 206)
+TILE_DARK: Colour = (28, 150, 136)
 WHITE: Colour = (255, 255, 255)
-GREEN: Colour = (0, 255, 0)
-RED: Colour = (255, 0, 0)
-FOOD: Colour = (23, 78, 200)
-SNAKE_HEAD: Colour = (60, 200, 60)
+TEXT_SHADOW: Colour = (0, 0, 0)
+WIN_TEXT: Colour = (120, 255, 140)
+LOSE_TEXT: Colour = (255, 110, 110)
 
-# Text: font size and top-left position
-SCORE_FONT_SIZE = 18
-SCORE_POSITION = (10, 10)
+# Snake shading: (radius fraction, light offset fraction, colour), outermost first
+BODY_LAYERS = [
+    (1.00, 0.00, (16, 84, 40)),
+    (0.92, 0.18, (36, 150, 60)),
+    (0.78, 0.45, (64, 188, 82)),
+    (0.58, 0.70, (108, 216, 112)),
+    (0.32, 0.95, (176, 244, 170)),
+]
+HEAD_LAYERS = [
+    (1.00, 0.00, (20, 96, 44)),
+    (0.92, 0.18, (52, 170, 66)),
+    (0.78, 0.45, (86, 204, 88)),
+    (0.58, 0.70, (130, 228, 120)),
+    (0.32, 0.95, (196, 250, 180)),
+]
+MARK_COLOUR: Colour = (22, 112, 48)
+MARK_LIGHT_COLOUR: Colour = (70, 168, 84)
+
+# Where the message panel sits, as a fraction down the board: clear of the snake's start
+MESSAGE_HEIGHT = 0.2
+
+# Fonts: size
+HUD_FONT_SIZE = 32
 PROMPT_FONT_SIZE = 32
-PROMPT_POSITION = (180, 400)
 RESULT_FONT_SIZE = 64
-WIN_POSITION = (240, 160)
-LOSE_POSITION = (220, 160)

@@ -59,6 +59,7 @@ class Game:
         # renderer slides between the two. After a reset they are the same.
         self.previous_snake: list[Position] = list(self.snake)
         self.grew = False
+        self.moves = 0  # how many moves have been made
         self.direction = Direction.RIGHT
         self.turns: deque[Direction] = deque()  # turns waiting for the next move
         self.score = 0
@@ -110,6 +111,7 @@ class Game:
             self.status = Status.LOST
             return
 
+        self.moves += 1
         self.previous_snake = list(self.snake)
         self.snake.insert(0, target)
         self.grew = target == self.food

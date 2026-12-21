@@ -6,7 +6,6 @@ import pytest
 
 from snake import constants as c
 from snake.game import Direction, Game, Status
-from snake.layout import cell_rects
 
 
 def move(game, direction):
@@ -16,11 +15,6 @@ def move(game, direction):
 
 def test_grid_is_12_by_9(grid):
     assert (grid.columns, grid.rows) == (12, 9)
-
-
-def test_first_cell_rect():
-    rects = cell_rects(c.SCREEN_SIZE, c.LINE_WIDTH, c.CELL_SIZE)
-    assert rects[0][0] == (0, 0, 49, 49)
 
 
 def test_cell_outside_grid(grid):
