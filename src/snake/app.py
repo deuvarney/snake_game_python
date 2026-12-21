@@ -1,12 +1,18 @@
-"""The window, the input handling and the main loop."""
+"""The window, the input handling, the menus and the main loop."""
+
+from enum import Enum
+from pathlib import Path
 
 import pygame
 
 from snake import constants as c
+from snake import menu
 from snake.audio import Audio
 from snake.game import Direction, Game, Grid, Status
 from snake.layout import cell_rects
+from snake.menu import Panel, View
 from snake.render import Renderer
+from snake.settings import Settings, load_settings, save_settings
 
 KEY_DIRECTIONS = {
     pygame.K_UP: Direction.UP,
@@ -14,13 +20,19 @@ KEY_DIRECTIONS = {
     pygame.K_LEFT: Direction.LEFT,
     pygame.K_RIGHT: Direction.RIGHT,
 }
-
-
 PAUSE_KEYS = (pygame.K_ESCAPE, pygame.K_p)
+SELECT_KEYS = (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE)
+
+
+class Page(Enum):
+    GAME = "game"  # the board, with the title, pause or game-over panel when not playing
+    SETTINGS = "settings"
 
 
 class App:
-    def __init__(self, sound: bool = True):
+    def __init__(self, sound: bool = True, settings_path: Path | None = None):
+        """sound=False skips the mixer. settings_path is where settings are kept; None keeps
+        none (tests use that so they never touch a player's real file)."""
         pygame.init()
         pygame.display.set_caption(c.CAPTION)
         self.clock = pygame.time.Clock()
@@ -29,8 +41,20 @@ class App:
         rects = cell_rects(c.COLUMNS, c.ROWS, c.CELL_SIZE, c.GAP, c.BOARD_ORIGIN)
         self.game = Game(Grid(c.COLUMNS, c.ROWS), c.START_POSITION)
         self.renderer = Renderer(self.screen, rects)
+
+        self.settings_path = settings_path
+        self.settings: Settings = load_settings(settings_path)
         self.audio = Audio(enabled=sound)
+        self.audio.apply(self.settings)
+
+        self.page = Page.GAME
+        self.selected = 0  # the highlighted row of whichever menu is showing
+        self._game_selected = 0  # where to come back to when leaving the settings page
+        self._menu_status = self.game.status
+        self.interval_ms = self.settings.difficulty.interval_ms  # for the game in progress
         self.elapsed_ms = 0  # time since the last move
+
+    # --- the loop ------------------------------------------------------------------------
 
     def run(self) -> None:
         dt = 0
@@ -41,11 +65,47 @@ class App:
                 self.handle(event)
 
             self.update(dt)
-            self.renderer.draw(
-                self.game, self.progress, pygame.time.get_ticks(), muted=self.audio.muted
-            )
+            self.renderer.draw(self.game, self.progress, pygame.time.get_ticks(), self.view())
             # After a long stall (a dragged window, say) move at most once, not in a burst.
-            dt = min(self.clock.tick(c.FPS), c.MOVE_INTERVAL_MS)
+            dt = min(self.clock.tick(c.FPS), self.interval_ms)
+
+    def update(self, dt_ms: int) -> None:
+        """Advance time, making a move each time a full interval has passed."""
+        if not self.game.running:
+            return
+        self.elapsed_ms += dt_ms
+        while self.elapsed_ms >= self.interval_ms and self.game.running:
+            self.game.step()
+            self.elapsed_ms -= self.interval_ms
+            self.audio.play_events(self.game.take_events())
+
+    @property
+    def progress(self) -> float:
+        """How far through the current move the snake is, from 0 to 1."""
+        if self.game.status in (Status.PLAYING, Status.PAUSED):
+            return self.elapsed_ms / self.interval_ms  # a paused snake stays where it is
+        return 1.0
+
+    # --- what is on screen ---------------------------------------------------------------
+
+    def panel(self) -> Panel | None:
+        self._sync_menu()
+        if self.page is Page.SETTINGS:
+            in_game = self.game.status in (Status.PAUSED, Status.PLAYING)
+            return menu.settings_panel(self.settings, self.selected, in_game)
+        return menu.game_panel(self.game.status, self.selected)
+
+    def view(self) -> View:
+        return View(self.panel(), self.settings.difficulty.label, not self.settings.sound)
+
+    def _sync_menu(self) -> None:
+        """Start from the top of the menu whenever the game moves to a new state."""
+        if self.game.status is not self._menu_status:
+            self._menu_status = self.game.status
+            if self.page is Page.GAME:
+                self.selected = 0
+
+    # --- input ---------------------------------------------------------------------------
 
     def handle(self, event: pygame.event.Event) -> None:
         if event.type == pygame.WINDOWFOCUSLOST:
@@ -53,42 +113,98 @@ class App:
             return
         if event.type != pygame.KEYDOWN:
             return
+        self._sync_menu()
+        key = event.key
+        if key == pygame.K_m:
+            self._change_setting("sound", 0, wrap=True)
+        elif self.page is Page.SETTINGS:
+            self._settings_key(key)
+        elif self.game.status is Status.PLAYING:
+            if key in KEY_DIRECTIONS:
+                self.game.steer(KEY_DIRECTIONS[key])
+            elif key in PAUSE_KEYS:
+                self.game.pause()
+                self.audio.play("pause")
+        else:
+            self._menu_key(key)
+
+    def _menu_key(self, key: int) -> None:
+        """Keys on the title, pause and game-over panels."""
+        panel = menu.game_panel(self.game.status, self.selected)
+        if self.game.paused and key in PAUSE_KEYS:
+            self._choose(menu.RESUME)
+        elif key == pygame.K_UP:
+            self.selected = menu.move_selection(self.selected, -1, len(panel.rows))
+        elif key == pygame.K_DOWN:
+            self.selected = menu.move_selection(self.selected, +1, len(panel.rows))
+        elif key in SELECT_KEYS:
+            self._choose(panel.rows[self.selected].id)
+
+    def _choose(self, row_id: str) -> None:
         game = self.game
-        if event.key in KEY_DIRECTIONS:
-            game.steer(KEY_DIRECTIONS[event.key])
-        elif event.key == pygame.K_RETURN and game.status in (
-            Status.READY,
-            Status.LOST,
-            Status.WON,
-        ):
+        if row_id == menu.PLAY:
+            self.interval_ms = (
+                self.settings.difficulty.interval_ms
+            )  # a new speed starts with a new game
             game.start()
             self.elapsed_ms = 0
-        elif event.key in PAUSE_KEYS and game.status in (Status.PLAYING, Status.PAUSED):
-            game.toggle_pause()
+        elif row_id == menu.RESUME:
+            game.resume()
             self.audio.play("pause")
-        elif event.key == pygame.K_m:
-            self.audio.toggle_mute()
+        elif row_id == menu.OPEN_SETTINGS:
+            self._game_selected = self.selected
+            self.page = Page.SETTINGS
+            self.selected = 0
+        elif row_id == menu.MAIN_MENU:
+            game.reset()
+            self.elapsed_ms = 0
+            self.selected = 0
 
-    def update(self, dt_ms: int) -> None:
-        """Advance time, making a move each time a full interval has passed."""
-        if not self.game.running:
+    def _settings_key(self, key: int) -> None:
+        rows = menu.SETTINGS_ROWS
+        current = rows[self.selected]
+        if key in (pygame.K_UP, pygame.K_DOWN):
+            self.selected = menu.move_selection(
+                self.selected, -1 if key == pygame.K_UP else +1, len(rows)
+            )
+        elif key in (pygame.K_LEFT, pygame.K_RIGHT) and current != menu.BACK:
+            self._change_setting(current, -1 if key == pygame.K_LEFT else +1)
+        elif key in SELECT_KEYS:
+            if current == menu.BACK:
+                self._leave_settings()
+            else:
+                self._change_setting(current, +1, wrap=True)  # Enter goes round the choices
+        elif key in (pygame.K_ESCAPE, pygame.K_BACKSPACE):
+            self._leave_settings()
+
+    def _leave_settings(self) -> None:
+        self.page = Page.GAME
+        self.selected = self._game_selected
+
+    def _change_setting(self, name: str, step: int, wrap: bool = False) -> None:
+        before = self.settings.to_dict()
+        self.settings.adjust(name, step, wrap)
+        if self.settings.to_dict() == before:
             return
-        self.elapsed_ms += dt_ms
-        while self.elapsed_ms >= c.MOVE_INTERVAL_MS and self.game.running:
-            self.game.step()
-            self.elapsed_ms -= c.MOVE_INTERVAL_MS
-            self.audio.play_events(self.game.take_events())
+        self.audio.apply(self.settings)
+        if name == "volume":
+            self.audio.play("eat")  # so the new loudness can be heard
+        try:
+            save_settings(self.settings, self.settings_path)
+        except OSError:
+            pass  # settings still apply for this session; there is just nowhere to keep them
 
-    @property
-    def progress(self) -> float:
-        """How far through the current move the snake is, from 0 to 1."""
-        if self.game.status in (Status.PLAYING, Status.PAUSED):
-            return self.elapsed_ms / c.MOVE_INTERVAL_MS  # a paused snake stays where it is
-        return 1.0
+
+def settings_file() -> Path | None:
+    """Where this player's settings live, or None if there is no such place."""
+    try:
+        return Path(pygame.system.get_pref_path("snake-game", "fake-snake")) / "settings.json"
+    except (AttributeError, pygame.error):
+        return None
 
 
 def main() -> None:
     try:
-        App().run()
+        App(settings_path=settings_file()).run()
     finally:
         pygame.quit()

@@ -1,0 +1,124 @@
+"""What the menus say and how they move. Plain data and logic; no pygame.
+
+The app decides which panel to show; the renderer draws it. A Panel is a heading, some
+rows (buttons or choices), which row is selected, and the keys to show at the bottom.
+"""
+
+from dataclasses import dataclass
+
+from snake.game import Status
+from snake.settings import Difficulty, Settings
+
+# Row ids: what choosing a row does.
+PLAY = "play"
+RESUME = "resume"
+OPEN_SETTINGS = "settings"
+MAIN_MENU = "menu"
+BACK = "back"
+
+
+@dataclass(frozen=True)
+class Row:
+    id: str
+    label: str
+    value: str | None = None  # for a choice: what it is set to now
+    can_decrease: bool = False  # whether there is a lower choice to go to
+    can_increase: bool = False
+
+
+@dataclass(frozen=True)
+class Panel:
+    heading: str
+    rows: tuple[Row, ...]
+    selected: int = 0
+    tone: str = "normal"  # "normal", "win" or "lose": the heading's colour
+    note: str | None = None
+    hints: tuple[tuple[tuple[str, ...], str], ...] = ()  # (keys, what they do)
+    anchor: str = "top"  # "top" keeps clear of the snake's start; "centre" for the big one
+
+
+@dataclass(frozen=True)
+class View:
+    """Everything the renderer needs besides the game itself."""
+
+    panel: Panel | None = None
+    difficulty: str = ""  # shown in the score bar
+    muted: bool = False
+
+
+MOVE = (("UP", "DOWN"), "Move")
+SELECT = (("Enter",), "Select")
+CHANGE = (("LEFT", "RIGHT"), "Change")
+GO_BACK = (("Esc",), "Back")
+RESUME_HINT = (("P",), "Resume")
+PAUSE_HINT = (("P",), "Pause")
+SOUND_HINT = (("M",), "Sound")
+
+
+def move_selection(selected: int, step: int, count: int) -> int:
+    """Move the highlight up or down, coming round at the ends."""
+    return (selected + step) % count
+
+
+def game_panel(status: Status, selected: int = 0) -> Panel | None:
+    """The title, pause or game-over panel for the game's status; none while playing."""
+    if status is Status.PLAYING:
+        return None
+    if status is Status.PAUSED:
+        rows = (
+            Row(RESUME, "Resume"),
+            Row(OPEN_SETTINGS, "Settings"),
+            Row(MAIN_MENU, "Main menu"),
+        )
+        return Panel("Paused", rows, selected, hints=(MOVE, SELECT, RESUME_HINT))
+    rows = (
+        Row(PLAY, "Play again" if status in (Status.LOST, Status.WON) else "Play"),
+        Row(OPEN_SETTINGS, "Settings"),
+    )
+    if status is Status.WON:
+        return Panel("You won!", rows, selected, tone="win", hints=(MOVE, SELECT, SOUND_HINT))
+    if status is Status.LOST:
+        return Panel(
+            r"You lost! :'\(", rows, selected, tone="lose", hints=(MOVE, SELECT, SOUND_HINT)
+        )
+    return Panel("Fake Snake", rows, selected, hints=(MOVE, SELECT, PAUSE_HINT, SOUND_HINT))
+
+
+SETTINGS_ROWS = ("difficulty", "sound", "volume", BACK)
+
+
+def settings_panel(settings: Settings, selected: int = 0, in_game: bool = False) -> Panel:
+    """The settings page. in_game says a game is paused behind it, so a new speed has to wait."""
+    options = list(Difficulty)
+    index = options.index(settings.difficulty)
+    rows = (
+        Row(
+            "difficulty",
+            "Difficulty",
+            settings.difficulty.label,
+            can_decrease=index > 0,
+            can_increase=index < len(options) - 1,
+        ),
+        Row(
+            "sound",
+            "Sound",
+            "On" if settings.sound else "Off",
+            can_decrease=settings.sound,
+            can_increase=not settings.sound,
+        ),
+        Row(
+            "volume",
+            "Volume",
+            f"{settings.volume}%",
+            can_decrease=settings.volume > 0,
+            can_increase=settings.volume < 100,
+        ),
+        Row(BACK, "Back"),
+    )
+    speed = (
+        f"{settings.difficulty.label}: {settings.difficulty.moves_per_second:.1f} moves a second."
+    )
+    note = speed + (" Applies to the next game." if in_game else "")
+    return Panel(
+        "Settings", rows, selected, note=note, hints=(MOVE, CHANGE, GO_BACK), anchor="centre"
+    )

@@ -18,7 +18,7 @@ CAPTION = "Fake Snake"
 
 # Timing
 FPS = 60
-MOVE_INTERVAL_MS = 250  # one cell per move; the snake slides between cells in this time
+# How long one move takes depends on the difficulty setting (see settings.py).
 
 # Rules
 START_POSITION = (6, 4)
@@ -73,10 +73,6 @@ TILE_A: Colour = (44, 200, 178)
 TILE_B: Colour = (38, 186, 166)
 TILE_LIGHT: Colour = (96, 226, 206)
 TILE_DARK: Colour = (28, 150, 136)
-WHITE: Colour = (255, 255, 255)
-TEXT_SHADOW: Colour = (0, 0, 0)
-WIN_TEXT: Colour = (120, 255, 140)
-LOSE_TEXT: Colour = (255, 110, 110)
 
 # Snake shading: (radius fraction, light offset fraction, colour), outermost first
 BODY_LAYERS = [
@@ -101,9 +97,6 @@ TONGUE: Colour = (232, 44, 76)
 MARK_COLOUR: Colour = (22, 112, 48)
 MARK_LIGHT_COLOUR: Colour = (70, 168, 84)
 
-# Where the message panel sits, as a fraction down the board: clear of the snake's start
-MESSAGE_HEIGHT = 0.2
-
 # Particle colours
 APPLE_BITS: list = [(214, 52, 48), (176, 30, 36), (238, 96, 80), (255, 170, 150), (70, 170, 70)]
 SNAKE_BITS: list = [(36, 150, 60), (64, 188, 82), (108, 216, 112), (176, 244, 170)]
@@ -114,10 +107,43 @@ CONFETTI: list = [
     (110, 190, 255),
     (255, 255, 255),
 ]
-HINT_TEXT: Colour = (170, 220, 214)
 
-# Fonts: size
-HUD_FONT_SIZE = 32
-PROMPT_FONT_SIZE = 32
-RESULT_FONT_SIZE = 64
-HINT_FONT_SIZE = 24
+# Type: font sizes in pixels. Headings, buttons and the score use the display font, the rest the body font.
+HEADING_SIZE = 44
+SCORE_SIZE = 34
+ROW_SIZE = 28
+BODY_SIZE = 20
+SMALL_SIZE = 17
+KEY_SIZE = 16
+
+# Menu panels
+PANEL_PAD_X = 34
+PANEL_PAD_Y = 14
+PANEL_TOP = 14  # gap between the top of the board and a "top" panel
+PANEL_MIN_WIDTH = 428
+ROW_HEIGHT = 36
+ROW_GAP = 4
+SECTION_GAP = 8  # between the heading, rows, note and hints
+KEY_HEIGHT = 24
+VALUE_SPREAD = 70  # how far each arrow sits from the middle of a choice's value
+
+# Text and menu colours
+TEXT: Colour = (246, 252, 250)
+MUTED: Colour = (160, 205, 198)
+OUTLINE: Colour = (6, 20, 26)
+HEADING_TONES: dict = {
+    "normal": (246, 252, 250),
+    "win": (130, 255, 150),
+    "lose": (255, 124, 124),
+}
+PANEL_BG = (8, 24, 30, 242)
+PANEL_BORDER = (255, 255, 255, 56)
+ROW_FILL_TOP: Colour = (104, 222, 120)
+ROW_FILL_BOTTOM: Colour = (48, 164, 80)
+ROW_TEXT_SELECTED: Colour = (8, 44, 22)
+ROW_VALUE: Colour = (255, 218, 110)
+ROW_VALUE_SELECTED: Colour = (8, 44, 22)
+ROW_DISABLED: Colour = (96, 136, 134)
+KEY_FILL: Colour = (234, 242, 240)
+KEY_EDGE: Colour = (132, 156, 156)
+KEY_TEXT: Colour = (24, 40, 48)

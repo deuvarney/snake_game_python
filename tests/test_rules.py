@@ -197,12 +197,13 @@ def test_restart_resets_state(game):
     assert game.head == (6, 4)
 
 
-def test_rules_layout_motion_and_face_do_not_import_pygame():
+def test_the_pure_modules_do_not_import_pygame():
     import subprocess
     import sys
 
+    modules = "game layout motion face particles synth settings menu".split()
     code = (
-        "import sys, snake.game, snake.layout, snake.motion, snake.face;"
+        "import sys, " + ", ".join(f"snake.{m}" for m in modules) + ";"
         " sys.exit('pygame' in sys.modules)"
     )
     result = subprocess.run(

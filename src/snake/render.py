@@ -9,6 +9,7 @@ from snake import constants as c
 from snake.face import Face
 from snake.game import Game, Status
 from snake.layout import Rect
+from snake.menu import View
 from snake.motion import (
     arc_lengths,
     bulge_scales,
@@ -22,6 +23,7 @@ from snake.motion import (
 )
 from snake.particles import Particles
 from snake.sprites import make_apple, make_blob_shadow, make_board
+from snake.ui import Fonts, draw_panel, draw_text
 
 Layers = list[tuple[float, float, c.Colour]]
 
@@ -52,10 +54,8 @@ class Renderer:
         self.board = make_board(rects)
         self.apple = make_apple(c.FOOD_RADIUS)
         self.apple_shadow = make_blob_shadow(c.FOOD_RADIUS)
-        self.hud_font = pygame.font.Font(None, c.HUD_FONT_SIZE)
-        self.prompt_font = pygame.font.Font(None, c.PROMPT_FONT_SIZE)
-        self.result_font = pygame.font.Font(None, c.RESULT_FONT_SIZE)
-        self.hint_font = pygame.font.Font(None, c.HINT_FONT_SIZE)
+        self.fonts = Fonts()
+        self.board_rect = pygame.Rect(*c.BOARD_ORIGIN, c.BOARD_WIDTH, c.BOARD_HEIGHT)
 
     # --- coordinates ---------------------------------------------------------------
 
@@ -79,12 +79,16 @@ class Renderer:
 
     # --- drawing -------------------------------------------------------------------
 
-    def draw(self, game: Game, progress: float = 1.0, now_ms: int = 0, muted: bool = False) -> None:
+    def draw(
+        self, game: Game, progress: float = 1.0, now_ms: int = 0, view: View | None = None
+    ) -> None:
         """Draw everything.
 
         progress is how far through the current move the snake is, 0 to 1; now_ms is the
-        time, for things that move on their own, like the food bobbing.
+        time, for things that move on their own, like the food bobbing. view says what
+        else to show: a menu panel, the difficulty, whether sound is off.
         """
+        view = view or View()
         dt = 0 if self._last_now_ms is None else now_ms - self._last_now_ms
         self._last_now_ms = now_ms
         self._dt_ms = min(max(dt, 0), c.FACE_MAX_DT_MS)
@@ -94,13 +98,13 @@ class Renderer:
         self.particles.update(self._dt_ms)
 
         self.screen.blit(self.board, (0, 0))
-        self._draw_hud(game, muted)
+        self._draw_hud(game, view)
         self._draw_food(game, progress, now_ms)
         self._draw_snake(game, progress)
         self._draw_particles()
         if game.paused:
             self._dim()
-        self._draw_message(game)
+        self._draw_panel(game, view)
 
         self.target.fill(c.FRAME_EDGE)
         self.target.blit(self.screen, self._shake_offset())
@@ -167,26 +171,24 @@ class Renderer:
         shade.fill((0, 10, 14, c.PAUSE_DIM))
         self.screen.blit(shade, (0, 0))
 
-    def _text(self, font, text, colour, centre, shadow=True):
-        if shadow:
-            dark = font.render(text, True, c.TEXT_SHADOW)
-            self.screen.blit(dark, dark.get_rect(center=(centre[0] + 2, centre[1] + 3)))
-        surface = font.render(text, True, colour)
-        rect = surface.get_rect(center=centre)
-        self.screen.blit(surface, rect)
-        return rect
-
-    def _draw_hud(self, game: Game, muted: bool) -> None:
-        self._text(
-            self.hud_font, f"Score  {game.score}", c.WHITE, (c.SCREEN_WIDTH // 2, c.HUD_HEIGHT // 2)
+    def _draw_hud(self, game: Game, view: View) -> None:
+        middle = c.HUD_HEIGHT // 2 + 2
+        draw_text(
+            self.screen,
+            self.fonts,
+            "display",
+            c.SCORE_SIZE,
+            f"Score  {game.score}",
+            c.TEXT,
+            (c.SCREEN_WIDTH // 2, middle),
         )
-        if muted:
-            self._text(
-                self.hint_font,
-                "Sound off",
-                c.HINT_TEXT,
-                (c.SCREEN_WIDTH - c.MARGIN - 40, c.HUD_HEIGHT // 2),
-                shadow=False,
+        if view.difficulty:
+            surface = self.fonts.text("body", c.BODY_SIZE, view.difficulty, c.MUTED)
+            self.screen.blit(surface, surface.get_rect(midleft=(c.MARGIN + 4, middle)))
+        if view.muted:
+            surface = self.fonts.text("body", c.BODY_SIZE, "Sound off", c.MUTED)
+            self.screen.blit(
+                surface, surface.get_rect(midright=(c.SCREEN_WIDTH - c.MARGIN - 4, middle))
             )
 
     def _blit_sprite(
@@ -453,50 +455,14 @@ class Renderer:
                 c.BODY_RADIUS * 0.17 * scale,
             )
 
-    def _draw_message(self, game: Game) -> None:
-        """A panel over the board before the game, while paused, and after it ends."""
-        if game.running:
+    def _draw_panel(self, game: Game, view: View) -> None:
+        """The menu panel, if there is one. After a loss it waits for the death animation."""
+        if view.panel is None:
             return
         if (
             game.status is Status.LOST
             and self._death_ms is not None
             and self._death_ms < c.PANEL_DELAY_MS
         ):
-            return  # let the death animation play first
-        lines = []
-        if game.status is Status.PAUSED:
-            lines.append((self.result_font, "Paused", c.WHITE))
-            lines.append((self.prompt_font, "Press [P] or [Esc] to resume", c.WHITE))
-        else:
-            if game.status is Status.WON:
-                lines.append((self.result_font, "You won!", c.WIN_TEXT))
-            elif game.status is Status.LOST:
-                lines.append((self.result_font, r"You lost! :'\(", c.LOSE_TEXT))
-            else:
-                lines.append((self.result_font, c.CAPTION, c.WHITE))
-            lines.append((self.prompt_font, "Press [Enter] to start the game", c.WHITE))
-        lines.append((self.hint_font, "Arrows steer   P pauses   M mutes", c.HINT_TEXT))
-
-        gap = 6
-        height = sum(f.get_height() for f, _, _ in lines) + gap * (len(lines) - 1) + 40
-        width = max(f.size(t)[0] for f, t, _ in lines) + 60
-        board_centre = (
-            c.BOARD_ORIGIN[0] + c.BOARD_WIDTH // 2,
-            c.BOARD_ORIGIN[1] + int(c.BOARD_HEIGHT * c.MESSAGE_HEIGHT),
-        )
-        panel = pygame.Surface((width, height), pygame.SRCALPHA)
-        pygame.draw.rect(panel, (8, 24, 30, 190), panel.get_rect(), border_radius=14)
-        pygame.draw.rect(panel, (255, 255, 255, 60), panel.get_rect(), width=2, border_radius=14)
-        rect = panel.get_rect(center=board_centre)
-        self.screen.blit(panel, rect)
-
-        y = rect.top + 20
-        for font, text, colour in lines:
-            self._text(
-                font,
-                text,
-                colour,
-                (rect.centerx, y + font.get_height() // 2),
-                shadow=font is not self.hint_font,
-            )
-            y += font.get_height() + gap
+            return
+        draw_panel(self.screen, self.fonts, view.panel, self.board_rect)

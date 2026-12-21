@@ -3,11 +3,11 @@
 import pygame
 import pytest
 
-from snake import constants as c
 from snake.app import App
 from snake.game import Status
+from snake.settings import Difficulty
 
-INTERVAL = c.MOVE_INTERVAL_MS
+INTERVAL = Difficulty.REGULAR.interval_ms
 
 
 class FakeClock:
@@ -169,11 +169,11 @@ def test_a_paused_snake_stays_where_it_is_on_screen(started):
     assert started.game.head == (7, 4)  # and carries on from there
 
 
-def test_enter_does_not_restart_a_paused_game(started):
+def test_enter_on_a_paused_game_resumes_it_and_never_restarts_it(started):
     started.update(INTERVAL)
     started.handle(key(pygame.K_p))
-    started.handle(key(pygame.K_RETURN))
-    assert started.game.paused
+    started.handle(key(pygame.K_RETURN))  # "Resume" is the highlighted row
+    assert started.game.running
     assert started.game.head == (7, 4)
 
 
@@ -201,8 +201,10 @@ def test_m_mutes_and_unmutes(app):
     assert not app.audio.muted
     app.handle(key(pygame.K_m))
     assert app.audio.muted
+    assert not app.settings.sound
     app.handle(key(pygame.K_m))
     assert not app.audio.muted
+    assert app.settings.sound
 
 
 # --- game events become sounds -----------------------------------------------------------
@@ -258,3 +260,228 @@ def test_the_app_still_runs_when_there_is_no_sound_device(monkeypatch):
     app.game.food = (7, 4)
     app.update(INTERVAL)  # eats, plays nothing, doesn't crash
     app.handle(key(pygame.K_m))
+
+
+# --- menus and settings ----------------------------------------------------------------------
+
+
+def settings_app(tmp_path=None):
+    return App(settings_path=None if tmp_path is None else tmp_path / "settings.json")
+
+
+def open_settings(app):
+    app.handle(key(pygame.K_DOWN))  # from "Play" to "Settings"
+    app.handle(key(pygame.K_RETURN))
+    assert app.page.value == "settings"
+
+
+def test_the_title_menu_starts_on_play_so_enter_still_starts_the_game(app):
+    assert app.panel().selected == 0
+    app.handle(key(pygame.K_RETURN))
+    assert app.game.running
+
+
+def test_arrows_move_the_highlight_on_the_title_and_wrap(app):
+    app.handle(key(pygame.K_DOWN))
+    assert app.panel().selected == 1
+    app.handle(key(pygame.K_DOWN))
+    assert app.panel().selected == 0
+    app.handle(key(pygame.K_UP))
+    assert app.panel().selected == 1
+    assert not app.game.running
+
+
+def test_space_selects_too(app):
+    app.handle(key(pygame.K_SPACE))
+    assert app.game.running
+
+
+def test_choosing_settings_opens_the_settings_page_and_escape_comes_back(app):
+    open_settings(app)
+    assert app.panel().heading == "Settings"
+    app.handle(key(pygame.K_ESCAPE))
+    assert app.panel().heading == "Fake Snake"
+    assert app.panel().selected == 1  # back on "Settings", where it was
+
+
+def test_the_back_row_leaves_settings(app):
+    open_settings(app)
+    for _ in range(3):
+        app.handle(key(pygame.K_DOWN))
+    app.handle(key(pygame.K_RETURN))
+    assert app.page.value == "game"
+
+
+def test_right_and_left_change_the_difficulty(app):
+    open_settings(app)
+    assert app.settings.difficulty is Difficulty.REGULAR
+    app.handle(key(pygame.K_RIGHT))
+    assert app.settings.difficulty is Difficulty.HARD
+    app.handle(key(pygame.K_LEFT))
+    app.handle(key(pygame.K_LEFT))
+    assert app.settings.difficulty is Difficulty.EASY
+    app.handle(key(pygame.K_LEFT))
+    assert app.settings.difficulty is Difficulty.EASY  # it stops at the end
+
+
+def test_enter_goes_round_the_choices(app):
+    open_settings(app)
+    for expected in (Difficulty.HARD, Difficulty.EXPERT, Difficulty.EASY):
+        app.handle(key(pygame.K_RETURN))
+        assert app.settings.difficulty is expected
+
+
+def test_sound_and_volume_can_be_changed(app):
+    open_settings(app)
+    app.handle(key(pygame.K_DOWN))
+    app.handle(key(pygame.K_LEFT))
+    assert not app.settings.sound and app.audio.muted
+    app.handle(key(pygame.K_RIGHT))
+    assert app.settings.sound and not app.audio.muted
+    app.handle(key(pygame.K_DOWN))
+    app.handle(key(pygame.K_LEFT))
+    assert app.settings.volume == 70
+
+
+def test_left_and_right_on_back_do_nothing(app):
+    open_settings(app)
+    for _ in range(3):
+        app.handle(key(pygame.K_DOWN))
+    before = app.settings.to_dict()
+    app.handle(key(pygame.K_LEFT))
+    app.handle(key(pygame.K_RIGHT))
+    assert app.settings.to_dict() == before
+
+
+@pytest.mark.parametrize(
+    ("difficulty", "ms"),
+    [
+        (Difficulty.EASY, 350),
+        (Difficulty.REGULAR, 250),
+        (Difficulty.HARD, 180),
+        (Difficulty.EXPERT, 125),
+    ],
+)
+def test_the_difficulty_sets_how_fast_the_snake_moves(difficulty, ms):
+    app = App()
+    app.settings.difficulty = difficulty
+    app.handle(key(pygame.K_RETURN))
+    app.update(ms - 1)
+    assert app.game.head == (6, 4)
+    app.update(1)
+    assert app.game.head == (7, 4)
+
+
+def test_a_new_speed_waits_for_the_next_game(app):
+    app.handle(key(pygame.K_RETURN))  # a Regular game
+    app.handle(key(pygame.K_p))
+    open_pause_settings = [pygame.K_DOWN, pygame.K_RETURN]
+    for k in open_pause_settings:
+        app.handle(key(k))
+    app.handle(key(pygame.K_RIGHT))  # Hard
+    assert "next game" in app.panel().note
+    app.handle(key(pygame.K_ESCAPE))
+    app.handle(key(pygame.K_UP))
+    app.handle(key(pygame.K_RETURN))  # resume
+    app.update(Difficulty.HARD.interval_ms)
+    assert app.game.head == (6, 4)  # still the Regular pace
+    app.update(INTERVAL - Difficulty.HARD.interval_ms)
+    assert app.game.head == (7, 4)
+
+
+def test_the_paused_menu_can_go_back_to_the_main_menu(started):
+    started.update(INTERVAL)
+    started.handle(key(pygame.K_p))
+    started.handle(key(pygame.K_DOWN))
+    started.handle(key(pygame.K_DOWN))
+    started.handle(key(pygame.K_RETURN))  # "Main menu"
+    assert started.game.status is Status.READY
+    assert started.game.head == (6, 4)
+    assert started.panel().heading == "Fake Snake"
+
+
+def test_after_losing_play_again_starts_a_new_game(started):
+    started.update(INTERVAL * 8)
+    assert started.game.status is Status.LOST
+    assert started.panel().rows[0].label == "Play again"
+    started.handle(key(pygame.K_RETURN))
+    assert started.game.running and started.game.score == 0
+
+
+def test_the_menu_highlight_starts_from_the_top_in_each_new_state(started):
+    started.handle(key(pygame.K_p))
+    started.handle(key(pygame.K_DOWN))
+    assert started.panel().selected == 1
+    started.handle(key(pygame.K_ESCAPE))  # resume
+    started.handle(key(pygame.K_p))
+    assert started.panel().selected == 0
+
+
+def test_m_works_on_every_screen(app):
+    open_settings(app)
+    app.handle(key(pygame.K_m))
+    assert not app.settings.sound
+
+
+def test_arrows_still_steer_while_playing(started):
+    started.handle(key(pygame.K_UP))
+    started.update(INTERVAL)
+    assert started.game.head == (6, 3)
+
+
+def test_the_view_tells_the_renderer_the_difficulty_and_sound(app):
+    assert app.view().difficulty == "Regular"
+    assert app.view().muted is False
+    app.handle(key(pygame.K_m))
+    assert app.view().muted is True
+
+
+def test_there_is_no_panel_while_playing(started):
+    assert started.view().panel is None
+
+
+# --- settings are kept between runs ----------------------------------------------------------
+
+
+def test_settings_are_saved_as_they_change_and_loaded_next_time(tmp_path):
+    first = settings_app(tmp_path)
+    open_settings(first)
+    first.handle(key(pygame.K_RIGHT))  # Hard
+    first.handle(key(pygame.K_m))  # sound off
+    second = settings_app(tmp_path)
+    assert second.settings.difficulty is Difficulty.HARD
+    assert not second.settings.sound
+    assert second.audio.muted
+    assert second.view().difficulty == "Hard"
+
+
+def test_an_unchanged_setting_is_not_rewritten(tmp_path):
+    app = settings_app(tmp_path)
+    open_settings(app)
+    app.handle(key(pygame.K_LEFT))
+    app.handle(key(pygame.K_LEFT))
+    app.handle(key(pygame.K_LEFT))  # already at Easy
+    mtime = (tmp_path / "settings.json").stat().st_mtime_ns
+    app.handle(key(pygame.K_LEFT))
+    assert (tmp_path / "settings.json").stat().st_mtime_ns == mtime
+
+
+def test_a_damaged_settings_file_starts_with_the_defaults(tmp_path):
+    (tmp_path / "settings.json").write_text("{ nonsense")
+    app = settings_app(tmp_path)
+    assert app.settings.difficulty is Difficulty.REGULAR
+
+
+def test_a_settings_file_that_cannot_be_written_does_not_stop_the_game(tmp_path):
+    app = App(settings_path=tmp_path / "missing-folder" / "settings.json")
+    open_settings(app)
+    app.handle(key(pygame.K_RIGHT))
+    assert app.settings.difficulty is Difficulty.HARD  # still applies this session
+
+
+def test_an_app_without_a_settings_path_touches_no_files(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    app = App()
+    open_settings(app)
+    app.handle(key(pygame.K_RIGHT))
+    assert list(tmp_path.iterdir()) == []

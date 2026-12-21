@@ -1,0 +1,174 @@
+"""Fonts and menu panels."""
+
+import pygame
+import pytest
+
+from snake import constants as c
+from snake import ui
+from snake.game import Status
+from snake.menu import Panel, Row, game_panel, settings_panel
+from snake.settings import Difficulty, Settings
+
+
+@pytest.fixture
+def fonts():
+    pygame.init()
+    pygame.display.set_mode(c.SCREEN_SIZE)
+    return ui.Fonts()
+
+
+@pytest.fixture
+def board():
+    return pygame.Rect(*c.BOARD_ORIGIN, c.BOARD_WIDTH, c.BOARD_HEIGHT)
+
+
+@pytest.fixture
+def canvas():
+    pygame.init()
+    return pygame.Surface(c.SCREEN_SIZE)
+
+
+# --- the fonts ---------------------------------------------------------------------------------
+
+
+def test_the_bundled_fonts_and_their_licences_are_there():
+    for name in (
+        "LilitaOne-Regular.ttf",
+        "VarelaRound-Regular.ttf",
+        "OFL-LilitaOne.txt",
+        "OFL-VarelaRound.txt",
+    ):
+        assert (ui.FONT_DIR / name).is_file(), name
+    for name in ("OFL-LilitaOne.txt", "OFL-VarelaRound.txt"):
+        assert "SIL OPEN FONT LICENSE" in (ui.FONT_DIR / name).read_text().upper()
+
+
+def test_both_fonts_load_at_every_size_the_game_uses(fonts):
+    sizes = [c.HEADING_SIZE, c.SCORE_SIZE, c.ROW_SIZE, c.BODY_SIZE, c.SMALL_SIZE, c.KEY_SIZE]
+    for kind in ("display", "body"):
+        for size in sizes:
+            assert fonts.font(kind, size).get_height() > 0
+
+
+def test_a_font_is_loaded_once(fonts):
+    assert fonts.font("display", 30) is fonts.font("display", 30)
+
+
+def test_every_character_the_game_prints_has_a_glyph(fonts):
+    words = (
+        "Fake Snake Score 0123456789 Play again Settings Resume Main menu Paused You won! "
+        "You lost! :'\\( Difficulty Easy Regular Hard Expert Sound On Off Volume 80% Back "
+        "Move Select Change Pause Enter Esc P M Sound off . , : -"
+    )
+    for kind in ("display", "body"):
+        font = fonts.font(kind, 24)
+        missing = [ch for ch in set(words) if ch != " " and font.metrics(ch) == [None]]
+        assert missing == [], (kind, missing)
+
+
+def test_text_is_cached_and_the_cache_is_bounded(fonts):
+    a = fonts.text("body", 20, "hello", c.TEXT)
+    assert fonts.text("body", 20, "hello", c.TEXT) is a
+    for n in range(1000):
+        fonts.text("body", 20, f"Score {n}", c.TEXT)
+    assert len(fonts._texts) <= 300
+
+
+def test_an_outline_makes_the_text_bigger_by_its_width(fonts):
+    plain = fonts.text("display", 30, "Hi", c.TEXT)
+    outlined = fonts.text("display", 30, "Hi", c.TEXT, c.OUTLINE, 3)
+    assert outlined.get_width() == plain.get_width() + 6
+    assert outlined.get_height() == plain.get_height() + 6
+
+
+# --- panels --------------------------------------------------------------------------------------
+
+
+ALL_PANELS = [
+    ("title", game_panel(Status.READY)),
+    ("paused", game_panel(Status.PAUSED)),
+    ("lost", game_panel(Status.LOST)),
+    ("won", game_panel(Status.WON)),
+    ("settings", settings_panel(Settings())),
+    ("settings in game", settings_panel(Settings(Difficulty.EXPERT, False, 0), 3, True)),
+]
+
+
+@pytest.mark.parametrize(("name", "panel"), ALL_PANELS, ids=[n for n, _ in ALL_PANELS])
+def test_every_panel_fits_inside_the_board(name, panel, fonts, canvas, board):
+    rect = ui.draw_panel(canvas, fonts, panel, board)
+    assert board.contains(rect), (name, rect)
+
+
+@pytest.mark.parametrize("selected", range(4))
+def test_every_row_can_be_highlighted(selected, fonts, canvas, board):
+    ui.draw_panel(canvas, fonts, settings_panel(Settings(), selected), board)
+
+
+def test_the_title_panel_stays_clear_of_the_snakes_start_cell(fonts, canvas, board):
+    rect = ui.draw_panel(canvas, fonts, game_panel(Status.READY), board)
+    start_top = (
+        c.BOARD_ORIGIN[1]
+        + c.START_POSITION[1] * (c.CELL_SIZE + c.GAP)
+        + c.CELL_SIZE // 2
+        - c.HEAD_RADIUS
+    )
+    assert rect.bottom <= start_top
+
+
+def test_top_panels_sit_at_the_top_and_centre_panels_in_the_middle(fonts, canvas, board):
+    top = ui.draw_panel(canvas, fonts, game_panel(Status.READY), board)
+    centre = ui.draw_panel(canvas, fonts, settings_panel(Settings()), board)
+    assert top.top == board.top + c.PANEL_TOP
+    assert abs(centre.centery - board.centery) <= 1
+    assert top.centerx == centre.centerx == board.centerx
+
+
+def test_a_panel_does_not_change_size_when_a_value_changes(fonts, canvas, board):
+    sizes = {
+        ui.draw_panel(canvas, fonts, settings_panel(Settings(d, s, v)), board).size
+        for d in Difficulty
+        for s in (True, False)
+        for v in (0, 50, 100)
+    }
+    assert len(sizes) == 1
+
+
+def test_the_selected_row_is_drawn_as_a_green_button(fonts, board):
+    def pill_top(selected):
+        surface = pygame.Surface(c.SCREEN_SIZE)
+        surface.fill((200, 0, 200))
+        rect = ui.draw_panel(surface, fonts, game_panel(Status.READY, selected), board)
+        x = rect.centerx - 120  # inside a row, left of its text
+        for y in range(rect.top, rect.bottom):
+            colour = surface.get_at((x, y))
+            if colour.g > 150 and colour.g > colour.r + 60:
+                return y
+        return None
+
+    first, second = pill_top(0), pill_top(1)
+    assert first is not None and second is not None
+    assert second - first == c.ROW_HEIGHT + c.ROW_GAP  # the pill moved down one row
+
+
+def test_a_long_heading_widens_the_panel_instead_of_overflowing(fonts, canvas, board):
+    panel = Panel("An extremely long heading for a small game panel", (Row("a", "OK"),))
+    rect = ui.draw_panel(canvas, fonts, panel, board)
+    heading = fonts.text("display", c.HEADING_SIZE, panel.heading, c.TEXT, c.OUTLINE, 3)
+    assert rect.width >= heading.get_width() + 2 * c.PANEL_PAD_X
+
+
+def test_a_panel_with_no_note_or_hints_still_draws(fonts, canvas, board):
+    rect = ui.draw_panel(canvas, fonts, Panel("Hi", (Row("a", "OK"),)), board)
+    assert rect.height > 0
+
+
+def test_every_key_in_the_hints_can_be_drawn(fonts):
+    for key in ("UP", "DOWN", "LEFT", "RIGHT", "Enter", "Esc", "P", "M", "Space"):
+        cap = ui._keycap(fonts, key)
+        assert cap.get_height() == c.KEY_HEIGHT and cap.get_width() >= 26
+
+
+def test_draw_text_centres_on_the_point(fonts, canvas):
+    rect = ui.draw_text(canvas, fonts, "display", 30, "Hello", c.TEXT, (300, 200))
+    assert abs(rect.centerx - 300) <= 1 and abs(rect.centery - 200) <= 1

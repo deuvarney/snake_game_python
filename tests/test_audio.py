@@ -4,6 +4,7 @@ import pytest
 from snake import synth
 from snake.audio import Audio
 from snake.game import Event
+from snake.settings import Settings
 
 
 @pytest.fixture
@@ -34,30 +35,46 @@ def test_playing_works_and_unknown_names_are_ignored():
     audio.play("no such sound")
 
 
-def test_a_muted_audio_plays_nothing():
+def test_muted_settings_stop_the_sounds_playing():
     plays = []
 
     class FakeSound:
         def play(self):
             plays.append(1)
 
+        def set_volume(self, volume):
+            pass
+
     audio = Audio(enabled=False)
     audio.sounds = {"eat": FakeSound()}
+    audio._volumes = {"eat": 1.0}
     audio.play("eat")
     assert plays == [1]
-    assert audio.toggle_mute() is True
+    audio.apply(Settings(sound=False))
+    assert audio.muted
     audio.play("eat")
     assert plays == [1]
-    assert audio.toggle_mute() is False
+    audio.apply(Settings(sound=True))
+    assert not audio.muted
     audio.play("eat")
     assert plays == [1, 1]
 
 
-def test_audio_can_be_switched_off_altogether():
+def test_the_volume_setting_scales_every_sound():
+    audio = Audio()
+    audio.apply(Settings(volume=50))
+    for name, sound in audio.sounds.items():
+        expected = audio._volumes[name] * 0.5
+        assert sound.get_volume() == pytest.approx(expected, abs=0.01), name
+    audio.apply(Settings(volume=100))
+    for name, sound in audio.sounds.items():
+        assert sound.get_volume() == pytest.approx(audio._volumes[name], abs=0.01), name
+
+
+def test_applying_settings_to_audio_with_no_device_is_harmless(monkeypatch):
     audio = Audio(enabled=False)
-    assert not audio.available
-    audio.play("eat")
-    audio.toggle_mute()
+    audio.apply(Settings(sound=False, volume=0))
+    assert audio.muted
 
 
 def test_events_map_to_their_sounds(played):

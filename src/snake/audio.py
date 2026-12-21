@@ -6,6 +6,7 @@ import pygame
 
 from snake import synth
 from snake.game import Event
+from snake.settings import Settings
 
 # What each event sounds like. Winning drowns out the eating that led to it.
 EVENT_SOUNDS = {
@@ -20,6 +21,8 @@ class Audio:
     def __init__(self, enabled: bool = True, rng: random.Random | None = None):
         self.sounds: dict[str, pygame.mixer.Sound] = {}
         self.muted = False
+        self._volumes: dict[str, float] = {}  # each sound's own level, before the master volume
+        self._master = 1.0
         if not enabled:
             return
         try:
@@ -28,8 +31,10 @@ class Audio:
                 sound = pygame.mixer.Sound(buffer=synth.to_bytes(samples))
                 sound.set_volume(volume)
                 self.sounds[name] = sound
+                self._volumes[name] = volume
         except pygame.error:
             self.sounds = {}  # no audio device, say: play without sound
+            self._volumes = {}
 
     @staticmethod
     def _start_mixer() -> None:
@@ -55,9 +60,11 @@ class Audio:
         for event in events:
             self.play(EVENT_SOUNDS[event])
 
-    def toggle_mute(self) -> bool:
-        """Switch sound off or on; returns whether it is now muted."""
-        self.muted = not self.muted
+    def apply(self, settings: Settings) -> None:
+        """Take on the player's sound settings: on or off, and how loud."""
+        self.muted = not settings.sound
+        self._master = settings.volume / 100
+        for name, sound in self.sounds.items():
+            sound.set_volume(self._volumes[name] * self._master)
         if self.muted:
             pygame.mixer.stop()
-        return self.muted

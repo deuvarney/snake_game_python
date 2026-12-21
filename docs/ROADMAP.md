@@ -19,7 +19,7 @@ Size is a rough effort: small (an hour), medium (an afternoon), large (days).
 - Turns are queued (two at most) and made on the next move, replacing "a key press steps the snake at once"
 - Reversing straight onto yourself is ignored (not for a one-cell snake)
 - The snake is drawn as a rounded path that slides between cells, not as squares; `motion.py` holds the maths
-- **Pace changed:** one move every 250 ms, down from 500 ms. With turns waiting for the next move, 500 ms would make the controls feel laggy. It is `MOVE_INTERVAL_MS` in `constants.py`; tune it by feel.
+- **Pace changed:** one move every 250 ms, down from 500 ms. With turns waiting for the next move, 500 ms would make the controls feel laggy. It became the Regular difficulty when step 6 added a setting for it.
 
 ### Animation step 2: shaded body and 2.5D board (branch `feature/shaded-2-5d`)
 
@@ -55,12 +55,23 @@ Size is a rough effort: small (an hour), medium (an afternoon), large (days).
 - A title panel with the game's name and the controls
 - A small cosmetic `Particles` system and the `Event` list that drives sound
 
+### Step 6: text, dialogs and settings (branch `feature/settings-menu`)
+
+- New type: Lilita One for headings, buttons and the score, Varela Round for small text, both bundled with their licences (SIL OFL 1.1)
+- One panel style for every dialog: title, paused, game over, won and settings, with a highlighted row, key caps showing the controls, and arrows for values
+- A settings menu: **Easy / Regular / Hard / Expert** (350 / 250 / 180 / 125 ms a move), sound on and off, and volume. Reachable from the title, the pause menu and the game-over panel; the pause menu also has "Main menu"
+- The difficulty applies from the next game; sound and volume apply at once. Settings are saved between runs
+- The score bar shows the difficulty and "Sound off"
+- Menus use arrows and Enter; Enter on the title still starts the game
+
 ## Animation and look (planned, in this order)
 
 Each step is its own pull request. They build on `motion.py` and the `progress` value.
 
-5. **Music.** Small to medium. There is no music yet. It would be synthesised or composed in code too (a short looping tune on a few voices), with its own mute. Left out of step 5 because a tune that is pleasant to hear for ten minutes is a design job, and I cannot listen to it.
-6. **Isometric camera (optional).** Large. A `to_screen(x, y, z)` projection with a diamond board and depth-sorted drawing. The rules do not care about the camera. Only if the shaded top-down look is not enough; real 3D (OpenGL or an engine) would be a rewrite of the rendering and would make a web build much harder.
+7. **Triangular tail.** Small to medium. The tail ends in a rounded point now; taper it towards a triangle, so the end of the snake reads clearly. It touches the body width in `motion` (a width profile along the path, which `bulge_scales` already gives the head and the meals) and the tail drawing, plus a test that the width reaches a minimum at the last cell. Check it on corners, where a pointed end can fold over itself.
+8. **Adaptive detail by CPU speed.** Medium. Measure the time each frame takes (drawing only, averaged over about a second) and move between quality tiers: for example 2x supersampling, then 1x; fewer particles; the soft shadow replaced by a simple one. Step down quickly and up slowly, with a gap between the two thresholds so it does not flicker, and an option in Settings to fix the tier. Frames cost about 0.5 to 2 ms on a desktop now, so this is not needed there. It matters for a web build, where the same drawing is several times slower, and I would tune the thresholds on real hardware then rather than guess. The rules and the fixed timestep must not change with the tier. Only drawing and effects do.
+9. **Music.** Small to medium. There is no music yet. It would be synthesised or composed in code too (a short looping tune on a few voices), with its own mute. Left out of step 5 because a tune that is pleasant to hear for ten minutes is a design job, and I cannot listen to it.
+10. **Isometric camera (optional).** Large. A `to_screen(x, y, z)` projection with a diamond board and depth-sorted drawing. The rules do not care about the camera. Only if the shaded top-down look is not enough; real 3D (OpenGL or an engine) would be a rewrite of the rendering and would make a web build much harder.
 
 ## Planned: process
 
@@ -74,8 +85,8 @@ Each step is its own pull request. They build on `motion.py` and the `progress` 
 
 Each of these changes how the game plays, so none is built until chosen.
 
-1. **Restart prompt and high score.** Medium. After a loss the lose message and "Press [Enter]" show together; make a proper game-over state and keep the best score, saved to a file.
-2. **Speed that rises with score.** Small. The move interval is a constant, so it only needs a function of score.
+1. **Leaderboard.** Medium. The game-over panel and settings now exist, so this is a new page. Keep the best few scores per difficulty (they are not comparable between speeds) with a date, in a JSON file beside `settings.json`, written the same safe way. Ask for initials or use a name from settings. A pure `scores.py` with tests, like `settings.py`. Online scores need a server, so that is a separate decision.
+2. **Speed that rises with score.** Small. Each difficulty has a base move interval, so this is a function of score on top of it.
 3. **Variants.** Medium. Wrap-around walls, bonus food that times out, obstacles and levels.
 4. **Accessibility.** Small. A reduced-motion option, a colour-blind-safe palette, key rebinding, and a resizable window that scales a fixed logical surface.
 

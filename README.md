@@ -14,14 +14,27 @@ uv run python src/main.py
 
 ## Controls
 
-- **Enter**: start a new game (from the title screen or after winning or losing)
-- **P** or **Esc**: pause and resume (the game also pauses when you switch away from the window)
-- **M**: mute and unmute the sound
-- **Arrow keys**: steer. The turn happens on the snake's next move; up to two quick turns are remembered.
+- **Arrow keys** move around the menus, and steer the snake while you play. The turn happens on the snake's next move; up to two quick turns are remembered.
+- **Enter** or **Space** chooses the highlighted menu item (Play, Play again, Resume, Settings...)
+- **P** or **Esc** pauses and resumes (the game also pauses when you switch away from the window). **Esc** or **Backspace** also leaves the settings.
+- **M** mutes and unmutes the sound, on any screen
+
+## Settings
+
+Open **Settings** from the title, the pause menu or the game-over panel. Left and right change a value; Enter goes through the choices. Your choices are saved between runs.
+
+| Difficulty | One move every | Moves a second |
+| ---------- | -------------- | -------------- |
+| Easy       | 350 ms         | 2.9            |
+| Regular    | 250 ms         | 4.0            |
+| Hard       | 180 ms         | 5.6            |
+| Expert     | 125 ms         | 8.0            |
+
+A new difficulty applies from the next game, so changing it from the pause menu never speeds up the snake you are steering. **Sound** and **Volume** (steps of 10) apply at once.
 
 ## Rules
 
-- The snake glides one cell every quarter of a second.
+- The snake glides one cell every move; how long a move takes depends on the difficulty.
 - It cannot turn straight back on itself.
 - Eating food scores a point. You can see the meal travel down the snake's body, and the snake grows by one cell when it reaches the tail.
 - Hitting a wall or the snake's own body ends the game. The cell the tail is leaving is safe to enter.
