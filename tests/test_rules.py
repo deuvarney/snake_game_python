@@ -1,106 +1,129 @@
-"""Tests of the game's current behaviour, driven through the Game class."""
+"""Tests of the game's rules, driven through the Game class."""
+
+import random
 
 import pytest
-from conftest import place_food, place_snake
+
+from snake import constants as c
+from snake.game import Direction, Game, Status
+from snake.layout import cell_rects
 
 
-def head(game):
-    return (game.snake.x_pos, game.snake.y_pos)
+def move(game, direction):
+    game.steer(direction)
+    game.step()
 
 
-def test_grid_is_12_by_9(m):
-    assert len(m.all_grid_cells) == 9
-    assert all(len(row) == 12 for row in m.all_grid_cells)
+def test_grid_is_12_by_9(grid):
+    assert (grid.columns, grid.rows) == (12, 9)
 
 
-def test_first_cell_rect(m):
-    assert m.get_cell_rect(m.all_grid_cells, 0, 0) == (0, 0, 49, 49, 0, 0)
+def test_first_cell_rect():
+    rects = cell_rects(c.SCREEN_SIZE, c.LINE_WIDTH, c.CELL_SIZE)
+    assert rects[0][0] == (0, 0, 49, 49)
 
 
-def test_cell_outside_grid_is_none(m):
-    assert m.get_cell_rect(m.all_grid_cells, 12, 0) is None
-    assert m.get_cell_rect(m.all_grid_cells, 0, 9) is None
+def test_cell_outside_grid(grid):
+    assert not grid.contains((12, 0))
+    assert not grid.contains((0, 9))
+    assert not grid.contains((-1, 0))
+    assert grid.contains((11, 8))
 
 
-def test_new_game_state(m):
-    game = m.Game()
-    assert head(game) == (6, 4)
-    assert len(game.snake.cells_rects) == 1
+def test_new_game_state(grid):
+    game = Game(grid, c.START_POSITION, random.Random(1))
+    assert game.head == (6, 4)
+    assert len(game.snake) == 1
     assert game.score == 0
-    assert not game.running and not game.lost and not game.won
-    assert game.food.rect[4:] != (6, 4)
+    assert game.status is Status.READY
+    assert game.food != (6, 4)
 
 
-def test_food_never_spawns_on_snake(m, game):
-    place_snake(m, game, [(0, 0), (1, 0), (2, 0)])
+def test_food_never_spawns_on_snake(game):
+    game.snake = [(0, 0), (1, 0), (2, 0)]
     for _ in range(50):
-        game.food.place_random(game.snake)
-        assert game.food.rect not in game.snake.cells_rects
+        game.food = game._random_free_cell()
+        assert game.food not in game.snake
 
 
 @pytest.mark.parametrize(
     ("direction", "delta", "moves_to_wall"),
-    [("right", (1, 0), 6), ("left", (-1, 0), 7), ("down", (0, 1), 5), ("up", (0, -1), 5)],
+    [
+        (Direction.RIGHT, (1, 0), 6),
+        (Direction.LEFT, (-1, 0), 7),
+        (Direction.DOWN, (0, 1), 5),
+        (Direction.UP, (0, -1), 5),
+    ],
 )
-def test_snake_moves_one_cell_and_dies_at_wall(m, game, direction, delta, moves_to_wall):
-    place_food(m, game, 0, 8)  # out of the way of every path
-    start = head(game)
-    game.update_snake_position(direction)
-    assert head(game) == (start[0] + delta[0], start[1] + delta[1])
-    assert not game.lost
+def test_snake_moves_one_cell_and_dies_at_wall(game, direction, delta, moves_to_wall):
+    game.food = (0, 8)  # out of the way of every path
+    start = game.head
+    move(game, direction)
+    assert game.head == (start[0] + delta[0], start[1] + delta[1])
+    assert game.status is Status.PLAYING
 
     moves = 1
-    while not game.lost:
-        game.update_snake_position(direction)
+    while game.status is Status.PLAYING:
+        game.step()
         moves += 1
         assert moves < 30
     assert moves == moves_to_wall
+    assert game.status is Status.LOST
     assert not game.running
 
 
-def test_eating_grows_scores_and_moves_food(m, game):
-    place_food(m, game, 7, 4)
-    game.update_snake_position("right")
-    assert head(game) == (7, 4)
-    assert len(game.snake.cells_rects) == 2
+def test_eating_grows_scores_and_moves_food(game):
+    game.food = (7, 4)
+    move(game, Direction.RIGHT)
+    assert game.head == (7, 4)
+    assert len(game.snake) == 2
     assert game.score == 1
-    assert game.food.rect not in game.snake.cells_rects
+    assert game.food not in game.snake
     assert game.running
 
 
-def test_moving_without_food_keeps_length(m, game):
-    place_snake(m, game, [(6, 4), (5, 4), (4, 4)])
-    place_food(m, game, 0, 0)
-    game.update_snake_position("right")
-    assert [c[4:] for c in game.snake.cells_rects] == [(7, 4), (6, 4), (5, 4)]
+def test_moving_without_food_keeps_length(game):
+    game.snake = [(6, 4), (5, 4), (4, 4)]
+    game.food = (0, 0)
+    move(game, Direction.RIGHT)
+    assert game.snake == [(7, 4), (6, 4), (5, 4)]
 
 
-def test_hitting_own_body_loses(m, game):
-    place_snake(m, game, [(5, 5), (5, 4), (6, 4), (6, 5), (6, 6)])
-    place_food(m, game, 0, 0)
-    game.update_snake_position("right")
-    assert game.lost
+def test_hitting_own_body_loses(game):
+    game.snake = [(5, 5), (5, 4), (6, 4), (6, 5), (6, 6)]
+    game.food = (0, 0)
+    move(game, Direction.RIGHT)
+    assert game.status is Status.LOST
     assert not game.running
 
 
-def test_filling_the_grid_wins(m, game):
-    cells = [(x, y) for y in range(9) for x in range(12)]
-    cells.remove((11, 8))
-    # Snake covers every cell but one, head next to the last one; food is on it.
-    ordered = [(10, 8), *[c for c in cells if c != (10, 8)]]
-    place_snake(m, game, ordered)
-    place_food(m, game, 11, 8)
-    game.update_snake_position("right")
-    assert game.won
+def test_filling_the_grid_wins(game, grid):
+    # The snake covers every cell but one, its head next to the last one, which holds the food.
+    cells = [p for p in grid.positions() if p not in {(10, 8), (11, 8)}]
+    game.snake = [(10, 8), *cells]
+    game.food = (11, 8)
+    move(game, Direction.RIGHT)
+    assert game.status is Status.WON
     assert not game.running
     assert game.score == 1
 
 
-def test_restart_resets_state(m, game):
-    game.update_snake_position("up")
+def test_restart_resets_state(game):
+    move(game, Direction.UP)
     game.score = 5
-    game.lost = True
-    game.start(running=True)
+    game.status = Status.LOST
+    game.start()
     assert game.score == 0
-    assert not game.lost
-    assert head(game) == (6, 4)
+    assert game.status is Status.PLAYING
+    assert game.head == (6, 4)
+
+
+def test_rules_and_layout_do_not_import_pygame():
+    import subprocess
+    import sys
+
+    code = "import sys, snake.game, snake.layout; sys.exit('pygame' in sys.modules)"
+    result = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, env={"PYTHONPATH": "src"}
+    )
+    assert result.returncode == 0

@@ -1,35 +1,26 @@
 import os
 import random
 
-# Select the dummy drivers before pygame (and so main.py) is imported.
+# Select the dummy drivers before pygame is imported.
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 os.environ["SDL_AUDIODRIVER"] = "dummy"
 
 import pytest  # noqa: E402
 
-
-@pytest.fixture
-def m():
-    """The game module, imported headless with the randomness seeded."""
-    random.seed(1)
-    import main
-
-    return main
+from snake import constants as c  # noqa: E402
+from snake.game import Game, Grid  # noqa: E402
+from snake.layout import cell_rects  # noqa: E402
 
 
 @pytest.fixture
-def game(m):
-    random.seed(1)
-    g = m.Game()
-    g.start(running=True)
-    yield g
-    g.stop_snake_position_timer()
+def grid():
+    rects = cell_rects(c.SCREEN_SIZE, c.LINE_WIDTH, c.CELL_SIZE)
+    return Grid(columns=len(rects[0]), rows=len(rects))
 
 
-def place_snake(m, game, cells):
-    """Put the snake on the given (x, y) cells, head first."""
-    game.snake.cells_rects = [m.get_cell_rect(m.all_grid_cells, x, y) for x, y in cells]
-
-
-def place_food(m, game, x, y):
-    game.food.rect = m.get_cell_rect(m.all_grid_cells, x, y)
+@pytest.fixture
+def game(grid):
+    """A game in progress with a seeded random source."""
+    g = Game(grid, c.START_POSITION, random.Random(1))
+    g.start()
+    return g
