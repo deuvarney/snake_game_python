@@ -135,3 +135,52 @@ def test_markings_follow_the_body_round_a_corner(renderer, game):
     renderer.draw(game, 1.0, 0)  # no error, and the part of the body before the corner is drawn
     x, y = centre(renderer, (9, 3))
     assert is_snake(renderer.screen.get_at((x, y + c.BODY_RADIUS - 6)))
+
+
+# --- the face ------------------------------------------------------------------------------
+
+
+def red_pixels(renderer, box):
+    return [
+        (x, y)
+        for x in range(box.left, box.right)
+        for y in range(box.top, box.bottom)
+        if renderer.screen.get_at((x, y)).r > 200 and renderer.screen.get_at((x, y)).g < 90
+    ]
+
+
+def test_the_tongue_shows_ahead_of_the_head_when_it_flicks(renderer, game):
+    game.food = (0, 8)
+    renderer.draw(game, 1.0, 0)
+    hx, hy = centre(renderer, (6, 4))
+    ahead = pygame.Rect(hx + c.HEAD_RADIUS + 4, hy - 12, 24, 24)
+    assert not red_pixels(renderer, ahead)
+
+    renderer.face.flick()
+    renderer.draw(game, 1.0, 16)
+    renderer.draw(game, 1.0, 200)
+    assert renderer.face.tongue > 0.9
+    assert red_pixels(renderer, ahead)
+
+
+def test_eating_makes_the_snake_flick_its_tongue(renderer, game):
+    game.food = (7, 4)
+    renderer.draw(game, 1.0, 0)
+    game.step()  # eats
+    assert game.score == 1
+    renderer.draw(game, 0.0, 16)
+    renderer.draw(game, 0.0, 100)
+    assert renderer.face.tongue > 0
+
+
+def test_the_face_timers_do_not_jump_after_a_long_pause(renderer, game):
+    renderer.draw(game, 1.0, 0)
+    renderer.draw(game, 1.0, 60_000)
+    assert renderer.face.time_ms <= c.FACE_MAX_DT_MS
+
+
+def test_the_eyes_follow_the_food_on_screen(renderer, game):
+    game.food = (6, 0)  # straight up from the head
+    for now in range(0, 800, 16):
+        renderer.draw(game, 1.0, now)
+    assert renderer.face.look[1] < -0.9

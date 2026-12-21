@@ -29,11 +29,19 @@ Size is a rough effort: small (an hour), medium (an afternoon), large (days).
 - Even grid: every cell is 50 px with a 4 px gap, and the window is the board plus a frame (692 x 554). The last column and row are no longer narrower. The window is bigger than before.
 - New palette: the food is a red apple instead of an unexplained blue square
 
+### Animation step 3: the snake's face (branch `feature/snake-face`)
+
+- Eyes with a glint that look at the food (or straight ahead when there is none) and catch up smoothly rather than snapping
+- Blinks every 2-6 s, brief, sometimes twice
+- A forked tongue that flicks every few seconds, more often when food is near, and after eating
+- The mouth opens as food comes up directly ahead; pupils widen a little
+- The head points along the smoothed path, so it turns gradually round corners
+- All of the timing and state is in `face.py`, pure and tested; it has its own random source, so game tests stay deterministic
+
 ## Animation and look (planned, in this order)
 
 Each step is its own pull request. They build on `motion.py` and the `progress` value.
 
-3. **Head: eyes, blink, mouth, tongue.** Medium. Small state machines in a pure module that take `dt` and return draw parameters. Pupils look toward the food (the normalised vector from head to food, kept inside the eye). Blink every 2-6 s for about 120 ms. A forked tongue flicks out and back over about 300 ms, more often when food is within a couple of cells; the mouth opens a little when the next cell is food. Use a separate cosmetic `random.Random` so game tests stay deterministic.
 4. **Growth that travels down the body.** Medium. A bulge starts at the head when food is eaten and moves one segment per move toward the tail; the snake gets longer when it arrives. **This changes the rules:** score rises on eating but length rises later, so `Game` needs a queue of pending growth, and the win check (every cell filled) must count it. Body width along the path is `base + bulge * falloff(distance to bulge)`, a pure function that is easy to test.
 5. **Game feel.** Medium. Particles when food is eaten, a death animation (flash, shake, body fading segment by segment), sound effects (OGG) and music, pause on Esc or P, a title screen.
 6. **Isometric camera (optional).** Large. A `to_screen(x, y, z)` projection with a diamond board and depth-sorted drawing. The rules do not care about the camera. Only if the shaded top-down look is not enough; real 3D (OpenGL or an engine) would be a rewrite of the rendering and would make a web build much harder.
