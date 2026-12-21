@@ -15,13 +15,14 @@ uv run python src/main.py
 ## Controls
 
 - **Enter**: start a new game (from the title screen or after winning or losing)
-- **Arrow keys**: steer. A key press also moves the snake one cell straight away.
+- **Arrow keys**: steer. The turn happens on the snake's next move; up to two quick turns are remembered.
 
 ## Rules
 
-- The snake moves one cell every half second.
+- The snake glides one cell every quarter of a second.
+- It cannot turn straight back on itself.
 - Eating food grows the snake by one cell and scores a point.
-- Hitting a wall or the snake's own body ends the game.
+- Hitting a wall or the snake's own body ends the game. The cell the tail is leaving is safe to enter.
 - Occupying every cell wins the game.
 
 ## Development

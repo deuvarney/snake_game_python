@@ -1,6 +1,6 @@
 # Roadmap
 
-Size is a rough effort: small (an hour), medium (an afternoon), large (days). Items are ordered by value.
+Size is a rough effort: small (an hour), medium (an afternoon), large (days).
 
 ## Built
 
@@ -13,25 +13,43 @@ Size is a rough effort: small (an hour), medium (an afternoon), large (days). It
 - Fixes: input dropped by a second event loop; moving into the tail's cell counted as a collision
 - README, `AGENTS.md`, `CLAUDE.md`
 
+### Animation step 1: smooth movement (branch `feature/smooth-movement`)
+
+- Fixed-timestep loop replaces `pygame.time.set_timer`; drawing runs every frame with `progress` through the current move
+- Turns are queued (two at most) and made on the next move, replacing "a key press steps the snake at once"
+- Reversing straight onto yourself is ignored (not for a one-cell snake)
+- The snake is drawn as a rounded path that slides between cells, not as squares; `motion.py` holds the maths
+- **Pace changed:** one move every 250 ms, down from 500 ms. With turns waiting for the next move, 500 ms would make the controls feel laggy. It is `MOVE_INTERVAL_MS` in `constants.py`; tune it by feel.
+
+## Animation and look (planned, in this order)
+
+Each step is its own pull request. They build on `motion.py` and the `progress` value.
+
+2. **Shaded body and 2.5D board.** Medium. Cylinder-style shading across the body width, a drop shadow, a highlight, scale texture, a raised board edge, and food as a bobbing shaded sphere. Draw at 2x and scale down for smooth edges, and pre-render sprites once. Top-down with depth cues; no change to the rules or the camera.
+3. **Head: eyes, blink, mouth, tongue.** Medium. Small state machines in a pure module that take `dt` and return draw parameters. Pupils look toward the food (the normalised vector from head to food, kept inside the eye). Blink every 2-6 s for about 120 ms. A forked tongue flicks out and back over about 300 ms, more often when food is within a couple of cells; the mouth opens a little when the next cell is food. Use a separate cosmetic `random.Random` so game tests stay deterministic.
+4. **Growth that travels down the body.** Medium. A bulge starts at the head when food is eaten and moves one segment per move toward the tail; the snake gets longer when it arrives. **This changes the rules:** score rises on eating but length rises later, so `Game` needs a queue of pending growth, and the win check (every cell filled) must count it. Body width along the path is `base + bulge * falloff(distance to bulge)`, a pure function that is easy to test.
+5. **Game feel.** Medium. Particles when food is eaten, a death animation (flash, shake, body fading segment by segment), sound effects (OGG) and music, pause on Esc or P, a title screen.
+6. **Isometric camera (optional).** Large. A `to_screen(x, y, z)` projection with a diamond board and depth-sorted drawing. The rules do not care about the camera. Only if the shaded top-down look is not enough; real 3D (OpenGL or an engine) would be a rewrite of the rendering and would make a web build much harder.
+
 ## Planned: process
 
 1. **Require the CI checks on `main`** (repository settings). Small. Keeps broken changes from merging.
 2. **Add a licence.** Small. A public repo with no licence is "all rights reserved", so nobody can reuse it.
-3. **Developer mode**: a `--seed N` option and a way to start with a long snake or food at a chosen cell. Small. Makes win-condition and late-game playtests possible without playing for ten minutes.
-4. **Type checking** (`ty` or `pyright`) in CI. Small. The rules module is already typed.
+3. **Developer mode**: a `--seed N` option, a way to start with a long snake or food at a chosen cell, and a slow-motion and debug overlay for tuning animation. Small. Makes win-condition and animation checks possible without playing for ten minutes.
+4. **Frame snapshots.** Small. Render a few frames offscreen and compare them, with a tolerance, against stored images, so a visual change shows up in review.
+5. **Type checking** (`ty` or `pyright`) in CI. Small. The rules and motion modules are already typed.
 
 ## Planned: mechanics
 
 Each of these changes how the game plays, so none is built until chosen.
 
-1. **Ignore 180-degree reversals.** Small. Today, with a snake of three or more cells, pressing the opposite direction is an instant loss, which feels like a bug to most players. (With two cells it is now a legal move into the tail's cell.)
-2. **Stop arrow keys from speeding the snake up.** Small. Each key press currently steps the snake and resets the timer, so mashing a key moves it faster than the half-second pace. Queue the turn for the next tick instead, which also allows buffering two quick turns.
-3. **Even grid.** Small. The last column and row are narrower than the others. Pick cell and window sizes that divide evenly.
-4. **Restart prompt and high score.** Medium. After a loss the screen still says "Press [Enter] to start" under the lose message; show a proper game-over state and keep the best score, saved to a file.
-5. **Speed that rises with score.** Small. The half-second tick is a constant, so it only needs a function of score.
-6. **Colours.** Small. The head is darker than the body and the food is an unexplained blue; use a clearer palette.
-7. **Wrap-around walls option.** Medium. A variant where leaving one edge re-enters from the opposite one.
+1. **Even grid.** Small. The last column and row are narrower than the others. Pick cell and window sizes that divide evenly. The renderer already maps fractional cell positions to pixels, so it will keep working.
+2. **Restart prompt and high score.** Medium. After a loss the lose message and "Press [Enter]" show together; make a proper game-over state and keep the best score, saved to a file.
+3. **Speed that rises with score.** Small. The move interval is a constant, so it only needs a function of score.
+4. **Colours.** Small. The head is darker than the body and the food is an unexplained blue; use a clearer palette. Largely covered by step 2 above.
+5. **Variants.** Medium. Wrap-around walls, bonus food that times out, obstacles and levels.
+6. **Accessibility.** Small. A reduced-motion option, a colour-blind-safe palette, key rebinding, and a resizable window that scales a fixed logical surface.
 
 ## Planned: platform
 
-- **Web build** (pygbag, browser smoke test, GitHub Pages). Large. Needs an async main loop, a frame-based timer instead of `set_timer`, and a browser test. Only if you want people to play without installing anything.
+- **Web build** (pygbag, browser smoke test, GitHub Pages). Large. Needs an async main loop and a browser test; the fixed-timestep loop already avoids `set_timer`. Pre-render sprites rather than scaling every frame, because that is slow in the browser. Only if you want people to play without installing anything.
