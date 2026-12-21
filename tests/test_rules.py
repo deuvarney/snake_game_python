@@ -132,7 +132,93 @@ def test_rules_and_layout_do_not_import_pygame():
 def test_snake_may_move_into_the_cell_its_tail_is_leaving(game):
     # Head at (6, 4) chasing its own tail at (5, 4) round a 2x2 block.
     game.snake = [(6, 4), (6, 5), (5, 5), (5, 4)]
+    game.direction = Direction.UP  # it arrived at (6, 4) from (6, 5)
     game.food = (0, 0)
     move(game, Direction.LEFT)
     assert game.status is Status.PLAYING
     assert game.snake == [(5, 4), (6, 4), (6, 5), (5, 5)]
+
+
+# --- turns: buffering and reversal -----------------------------------------------------
+
+
+def test_turns_are_queued_and_made_one_per_move(game):
+    game.steer(Direction.UP)
+    game.steer(Direction.LEFT)
+    game.step()
+    assert game.head == (6, 3)
+    game.step()
+    assert game.head == (5, 3)
+
+
+def test_a_steer_does_nothing_until_the_next_move(game):
+    game.steer(Direction.UP)
+    assert game.head == (6, 4)
+    assert game.direction is Direction.RIGHT
+
+
+def test_only_two_turns_are_buffered(game):
+    game.steer(Direction.UP)
+    game.steer(Direction.LEFT)
+    game.steer(Direction.DOWN)  # dropped
+    game.step()
+    game.step()
+    game.step()
+    assert game.head == (4, 3)  # up, left, left: the third turn never happened
+
+
+def test_steering_the_way_the_snake_already_goes_is_ignored(game):
+    game.steer(Direction.RIGHT)
+    game.steer(Direction.UP)
+    game.steer(Direction.LEFT)  # buffer would be full had RIGHT been queued
+    game.step()
+    game.step()
+    assert game.head == (5, 3)
+
+
+def test_snake_cannot_reverse_onto_itself(game):
+    game.snake = [(6, 4), (5, 4)]
+    game.steer(Direction.LEFT)
+    game.step()
+    assert game.status is Status.PLAYING
+    assert game.head == (7, 4)
+
+
+def test_reversal_is_judged_against_the_last_queued_turn(game):
+    game.snake = [(6, 4), (5, 4)]
+    game.steer(Direction.UP)
+    game.steer(Direction.DOWN)  # straight back on the queued UP
+    game.step()
+    game.step()
+    assert game.head == (6, 2)
+
+
+def test_a_single_cell_snake_may_turn_round(game):
+    game.steer(Direction.LEFT)
+    game.step()
+    assert game.head == (5, 4)
+
+
+def test_steer_is_ignored_when_not_playing(game):
+    game.status = Status.LOST
+    game.steer(Direction.UP)
+    assert not game.turns
+
+
+def test_a_new_game_starts_with_no_queued_turns(game):
+    game.steer(Direction.UP)
+    game.start()
+    assert not game.turns
+    assert game.direction is Direction.RIGHT
+
+
+def test_previous_snake_and_growth_are_recorded(game):
+    game.food = (0, 0)
+    game.step()
+    assert game.previous_snake == [(6, 4)]
+    assert game.snake == [(7, 4)]
+    assert not game.grew
+    game.food = (8, 4)
+    game.step()
+    assert game.previous_snake == [(7, 4)]
+    assert game.grew

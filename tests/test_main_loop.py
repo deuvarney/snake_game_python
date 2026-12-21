@@ -1,60 +1,131 @@
-"""End-to-end: run the app with scripted input events and a dummy display."""
+"""The app: input handling, the fixed-timestep clock, and the main loop with scripted events."""
 
 import pygame
 import pytest
 
-from snake import app as app_module
-from snake.app import MOVE_SNAKE_EVENT, App
+from snake import constants as c
+from snake.app import App
 from snake.game import Status
 
+INTERVAL = c.MOVE_INTERVAL_MS
 
-@pytest.fixture
-def play(monkeypatch):
-    """Run the app, feeding one batch of events per frame (per call to pygame.event.get()).
 
-    Returns the App after the window has been closed.
-    """
+class FakeClock:
+    """Reports a fixed frame time and never sleeps."""
 
-    def run(batches):
-        app = App()
-        calls = iter([*batches, [pygame.event.Event(pygame.QUIT)]])
-        quit_event = pygame.event.Event(pygame.QUIT)
-        monkeypatch.setattr(pygame.event, "get", lambda *a, **k: next(calls, [quit_event]))
-        app.run()
-        pygame.time.set_timer(app_module.MOVE_SNAKE_EVENT, 0)
-        return app
+    def __init__(self, ms):
+        self.ms = ms
 
-    return run
+    def tick(self, fps=0):
+        return self.ms
 
 
 def key(k):
     return pygame.event.Event(pygame.KEYDOWN, key=k)
 
 
-def test_enter_starts_the_game(play):
-    app = play([[key(pygame.K_RETURN)]])
+@pytest.fixture
+def app():
+    return App()
+
+
+@pytest.fixture
+def started(app):
+    app.handle(key(pygame.K_RETURN))
+    return app
+
+
+# --- input and time, without the loop -------------------------------------------------
+
+
+def test_enter_starts_the_game(app):
+    app.handle(key(pygame.K_RETURN))
     assert app.game.running
 
 
-def test_arrow_keys_move_the_snake_immediately(play):
-    app = play([[key(pygame.K_RETURN)], [key(pygame.K_UP)], [key(pygame.K_UP)]])
-    assert app.game.head == (6, 2)
-
-
-def test_arrow_keys_do_nothing_before_start(play):
-    app = play([[key(pygame.K_UP)]])
+def test_arrow_keys_do_nothing_before_start(app):
+    app.handle(key(pygame.K_UP))
+    app.update(INTERVAL)
     assert not app.game.running
     assert app.game.head == (6, 4)
 
 
-def test_timer_event_advances_snake(play):
-    app = play([[key(pygame.K_RETURN)], [pygame.event.Event(MOVE_SNAKE_EVENT)]])
-    assert app.game.head == (7, 4)
+def test_snake_moves_once_per_interval(started):
+    started.update(INTERVAL - 1)
+    assert started.game.head == (6, 4)
+    started.update(1)
+    assert started.game.head == (7, 4)
 
 
-def test_snake_walking_into_wall_ends_the_game(play):
-    tick = pygame.event.Event(MOVE_SNAKE_EVENT)
-    app = play([[key(pygame.K_RETURN)], *[[tick]] * 8])
+def test_a_long_frame_makes_every_move_it_covers(started):
+    started.update(INTERVAL * 3)
+    assert started.game.head == (9, 4)
+
+
+def test_arrow_key_turns_on_the_next_move_not_at_once(started):
+    started.handle(key(pygame.K_UP))
+    assert started.game.head == (6, 4)
+    started.update(INTERVAL)
+    assert started.game.head == (6, 3)
+
+
+def test_progress_runs_from_zero_to_one_within_a_move(started):
+    assert started.progress == 0
+    started.update(INTERVAL // 2)
+    assert started.progress == pytest.approx(0.5, abs=0.01)
+    started.update(INTERVAL - INTERVAL // 2)
+    assert started.progress == 0  # a new move has begun
+
+
+def test_progress_is_complete_when_not_playing(app):
+    assert app.progress == 1.0
+
+
+def test_enter_does_not_restart_a_game_in_progress(started):
+    started.update(INTERVAL)
+    started.handle(key(pygame.K_RETURN))
+    assert started.game.head == (7, 4)
+
+
+def test_enter_restarts_after_losing_and_resets_the_clock(started):
+    started.update(INTERVAL * 8)
+    assert started.game.status is Status.LOST
+    started.handle(key(pygame.K_RETURN))
+    assert started.game.running
+    assert started.game.head == (6, 4)
+    assert started.progress == 0
+
+
+# --- the main loop ---------------------------------------------------------------------
+
+
+@pytest.fixture
+def play(app, monkeypatch):
+    """Run the loop, feeding one batch of events per frame, each frame lasting one move."""
+
+    def run(batches):
+        quit_event = pygame.event.Event(pygame.QUIT)
+        calls = iter([*batches, [quit_event]])
+        monkeypatch.setattr(pygame.event, "get", lambda *a, **k: next(calls, [quit_event]))
+        app.clock = FakeClock(INTERVAL)
+        app.run()
+        return app
+
+    return run
+
+
+def test_loop_enter_starts_the_game(play):
+    assert play([[key(pygame.K_RETURN)]]).game.running
+
+
+def test_loop_turns_then_moves(play):
+    # Frame 1 starts the game; frame 2 queues UP and a move happens; frame 3 moves again.
+    app = play([[key(pygame.K_RETURN)], [key(pygame.K_UP)], []])
+    assert app.game.head == (6, 2)
+
+
+def test_loop_snake_walking_into_wall_ends_the_game(play):
+    app = play([[key(pygame.K_RETURN)], *[[]] * 8])
     assert app.game.status is Status.LOST
     assert not app.game.running
 
@@ -66,5 +137,4 @@ def test_keypress_queued_before_the_first_frame_is_not_lost():
     pygame.event.post(key(pygame.K_RETURN))
     pygame.time.set_timer(pygame.QUIT, 300, loops=1)
     app.run()
-    pygame.time.set_timer(MOVE_SNAKE_EVENT, 0)
     assert app.game.running
