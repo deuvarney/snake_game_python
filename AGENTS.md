@@ -20,7 +20,7 @@ CI (`.github/workflows/test.yml`) runs `ruff check`, `ruff format --check` and `
 src/main.py            entry point only
 src/snake/game.py      rules: Grid, Game, Direction, Status. Must not import pygame.
 src/snake/layout.py    pixel rect of each cell (plain tuples). Must not import pygame.
-src/snake/motion.py    smooth movement between cells: path, corner rounding, resampling, heading. No pygame.
+src/snake/motion.py    smooth movement between cells: path, corner rounding, resampling, heading, the swelling of a meal. No pygame.
 src/snake/face.py      the face's timing and state: look, blink, mouth, tongue. No pygame.
 src/snake/sprites.py   surfaces drawn once at start: the board and the apple
 src/snake/render.py    drawing each frame
@@ -60,3 +60,5 @@ docs/ROADMAP.md        what is built and what is planned
 - Light comes from the top left (`LIGHT`), for the snake, the apple and the shadows alike.
 - Checking a visual change: render frames offscreen (dummy driver, `pygame.image.save`) and look at them.
 - The face (`face.py`) is cosmetic: it has its own `random.Random` and never touches the game's. The renderer updates it each frame with the time since the last frame (capped at `FACE_MAX_DT_MS`), which way the head points (`motion.heading`, taken from the smoothed path so it turns gradually) and the vector to the food. Eyes follow the food, the mouth opens when food is close and ahead, the tongue flicks every few seconds (sooner near food, and after eating).
+- **Digestion is a rule, not just an animation.** Eating scores a point and puts a meal at the head (`Game.meals`, the index of the cell each is in). Each move shifts every meal one cell down the body; when one reaches the tail the tail stays put that move and the snake grows by one. So length lags eating by about the snake's length in moves. Consequences: while a meal is in the tail's cell, entering the tail's cell is a collision; the game is won when snake length plus meals equals the number of cells (the snake will fill the board once digested); `Game.grew` means "the tail stayed", not "food was eaten", and `Game.last_eaten` is the food just eaten.
+- The renderer puts a meal in cell `i` at distance `progress + i - 1` from the head, so it moves with the body (`motion.bulge_scales` makes the body wider there). The eaten apple shrinks away while the head arrives and the new one grows in.

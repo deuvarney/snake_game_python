@@ -66,14 +66,99 @@ def test_snake_moves_one_cell_and_dies_at_wall(game, direction, delta, moves_to_
     assert not game.running
 
 
-def test_eating_grows_scores_and_moves_food(game):
+def test_eating_scores_and_moves_the_food(game):
     game.food = (7, 4)
     move(game, Direction.RIGHT)
     assert game.head == (7, 4)
-    assert len(game.snake) == 2
     assert game.score == 1
+    assert game.food != (7, 4)
     assert game.food not in game.snake
     assert game.running
+
+
+# --- digestion: a meal travels down the body and the snake grows when it reaches the tail -----
+
+
+def test_eating_does_not_lengthen_the_snake_at_once(game):
+    game.snake = [(5, 4), (4, 4), (3, 4)]
+    game.food = (6, 4)
+    move(game, Direction.RIGHT)
+    assert len(game.snake) == 3
+    assert game.meals == [0]  # the meal is at the head
+    assert not game.grew
+
+
+def test_the_meal_moves_one_cell_down_the_body_per_move(game):
+    game.snake = [(5, 4), (4, 4), (3, 4)]
+    game.food = (6, 4)
+    move(game, Direction.RIGHT)
+    game.food = (0, 8)
+    game.step()
+    assert game.meals == [1]
+    game.step()
+    assert game.meals == [2]
+
+
+def test_the_snake_grows_when_the_meal_reaches_the_tail(game):
+    game.snake = [(5, 4), (4, 4), (3, 4)]
+    game.food = (6, 4)
+    move(game, Direction.RIGHT)
+    game.food = (0, 8)
+    game.step()
+    game.step()
+    assert len(game.snake) == 3  # not yet
+    game.step()
+    assert len(game.snake) == 4
+    assert game.grew
+    assert game.meals == []
+    game.step()
+    assert len(game.snake) == 4
+    assert not game.grew
+
+
+def test_a_one_cell_snake_grows_on_the_move_after_eating(game):
+    game.food = (7, 4)
+    move(game, Direction.RIGHT)
+    assert len(game.snake) == 1
+    game.food = (0, 8)
+    game.step()
+    assert len(game.snake) == 2
+
+
+def test_two_meals_stay_in_order_and_are_delivered_one_after_the_other(game):
+    game.snake = [(5, 4), (4, 4), (3, 4)]
+    game.food = (6, 4)
+    move(game, Direction.RIGHT)
+    game.food = (7, 4)
+    game.step()  # eats again
+    assert game.meals == [0, 1]
+    game.food = (0, 8)
+    lengths = []
+    for _ in range(6):
+        game.step()
+        lengths.append(len(game.snake))
+    # The second meal has a cell further to go once the first has lengthened the snake.
+    assert lengths == [3, 4, 4, 5, 5, 5]
+    assert game.meals == []
+    assert game.score == 2
+
+
+def test_the_tail_cell_is_not_free_when_the_tail_is_about_to_stay(game):
+    # A meal sits in the tail's cell, so the tail won't move on this step.
+    game.snake = [(6, 4), (6, 5), (5, 5), (5, 4)]
+    game.direction = Direction.UP
+    game.meals = [3]
+    game.food = (0, 0)
+    move(game, Direction.LEFT)  # into the tail's cell
+    assert game.status is Status.LOST
+
+
+def test_a_new_game_has_no_meals(game):
+    game.food = (7, 4)
+    move(game, Direction.RIGHT)
+    assert game.meals
+    game.start()
+    assert game.meals == []
 
 
 def test_moving_without_food_keeps_length(game):
@@ -215,4 +300,22 @@ def test_previous_snake_and_growth_are_recorded(game):
     game.food = (8, 4)
     game.step()
     assert game.previous_snake == [(7, 4)]
-    assert game.grew
+    assert not game.grew  # eating is not growing: the meal is only at the head
+    game.food = (0, 8)
+    game.step()
+    assert game.previous_snake == [(8, 4)]
+    assert game.snake == [(9, 4), (8, 4)]
+    assert game.grew  # the meal reached the tail, so the tail stayed
+
+
+def test_eating_with_room_left_for_the_snake_to_grow_does_not_win_yet(game, grid):
+    # The snake covers all but two cells (the food's, and a spare one).
+    spare = (11, 8)
+    body = [p for p in grid.positions() if p not in {(10, 8), (9, 8), spare}]
+    game.snake = [(9, 8), *body]
+    tail = game.snake[-1]
+    game.food = (10, 8)
+    move(game, Direction.RIGHT)
+    assert game.status is Status.PLAYING
+    assert game.meals == [0]
+    assert game.food in {spare, tail}  # the free cells: the spare one and the tail's, just left

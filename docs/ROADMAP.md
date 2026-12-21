@@ -38,11 +38,18 @@ Size is a rough effort: small (an hour), medium (an afternoon), large (days).
 - The head points along the smoothed path, so it turns gradually round corners
 - All of the timing and state is in `face.py`, pure and tested; it has its own random source, so game tests stay deterministic
 
+### Animation step 4: digestion (branch `feature/digestion`)
+
+- **Rules change:** eating scores a point and puts a meal at the head. The meal moves one cell down the body per move and the snake grows by one when it reaches the tail, so growth lags eating by about the snake's length in moves
+- While a meal is in the tail's cell the tail stays put, so entering that cell is a collision
+- Win when snake length plus pending meals fills the board
+- The body visibly swells where a meal is, fading in from the head and out at the tail
+- The eaten apple shrinks away as the head arrives and the new one grows in
+
 ## Animation and look (planned, in this order)
 
 Each step is its own pull request. They build on `motion.py` and the `progress` value.
 
-4. **Growth that travels down the body.** Medium. A bulge starts at the head when food is eaten and moves one segment per move toward the tail; the snake gets longer when it arrives. **This changes the rules:** score rises on eating but length rises later, so `Game` needs a queue of pending growth, and the win check (every cell filled) must count it. Body width along the path is `base + bulge * falloff(distance to bulge)`, a pure function that is easy to test.
 5. **Game feel.** Medium. Particles when food is eaten, a death animation (flash, shake, body fading segment by segment), sound effects (OGG) and music, pause on Esc or P, a title screen.
 6. **Isometric camera (optional).** Large. A `to_screen(x, y, z)` projection with a diamond board and depth-sorted drawing. The rules do not care about the camera. Only if the shaded top-down look is not enough; real 3D (OpenGL or an engine) would be a rewrite of the rendering and would make a web build much harder.
 

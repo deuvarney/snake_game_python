@@ -21,9 +21,9 @@ uv run python src/main.py
 
 - The snake glides one cell every quarter of a second.
 - It cannot turn straight back on itself.
-- Eating food grows the snake by one cell and scores a point.
+- Eating food scores a point. You can see the meal travel down the snake's body, and the snake grows by one cell when it reaches the tail.
 - Hitting a wall or the snake's own body ends the game. The cell the tail is leaving is safe to enter.
-- Occupying every cell wins the game.
+- Filling the board wins the game: the game is won when the snake, once it has digested everything it has eaten, would cover every cell.
 
 ## Development
 

@@ -117,3 +117,37 @@ def heading(path: Sequence[Point], fallback: Point, look_back: float = 0.45) -> 
     dx, dy = path[0][0] - behind[0][0], path[0][1] - behind[0][1]
     length = math.hypot(dx, dy)
     return (dx / length, dy / length) if length > 1e-9 else fallback
+
+
+def arc_lengths(points: Sequence[Point]) -> list[float]:
+    """The distance along the path to each point, starting at 0."""
+    out = [0.0]
+    for a, b in zip(points, points[1:], strict=False):
+        out.append(out[-1] + math.dist(a, b))
+    return out
+
+
+def bulge_scales(
+    distances: Sequence[float],
+    meals: Sequence[float],
+    length: float,
+    size: float = 0.38,
+    width: float = 0.5,
+) -> list[float]:
+    """How much wider the body is at each distance from the head, as a multiplier.
+
+    Each meal (given as its distance from the head) swells the body round it, in a smooth
+    bump. The swelling grows out of the head and shrinks away into the tail, so it never
+    pops in or out. Overlapping swellings don't add up; the biggest wins.
+    """
+    fade_in, fade_out = 0.8, 1.0
+    scales = []
+    for d in distances:
+        swell = 0.0
+        for meal in meals:
+            strength = min(max(meal / fade_in, 0.0), 1.0) * min(
+                max((length - meal) / fade_out, 0.0), 1.0
+            )
+            swell = max(swell, strength * math.exp(-(((d - meal) / width) ** 2)))
+        scales.append(1 + size * swell)
+    return scales

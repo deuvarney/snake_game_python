@@ -4,7 +4,16 @@ import math
 
 import pytest
 
-from snake.motion import heading, mark_distances, points_at, resample, smooth, snake_path
+from snake.motion import (
+    arc_lengths,
+    bulge_scales,
+    heading,
+    mark_distances,
+    points_at,
+    resample,
+    smooth,
+    snake_path,
+)
 
 
 def length(points):
@@ -155,3 +164,48 @@ def test_heading_of_a_single_point_is_the_fallback():
 
 def test_heading_of_a_path_shorter_than_the_look_back_uses_its_end():
     assert heading([(3.6, 2.5), (3.5, 2.5)], (0.0, 0.0)) == pytest.approx((1.0, 0.0))
+
+
+# --- the swelling where a meal is ----------------------------------------------------------
+
+
+def test_arc_lengths_accumulate_along_the_path():
+    assert arc_lengths([(0.0, 0.0), (3.0, 0.0), (3.0, 4.0)]) == [0.0, 3.0, 7.0]
+
+
+def test_no_meals_means_no_swelling():
+    assert bulge_scales([0.0, 1.0, 2.0], [], 5.0) == [1.0, 1.0, 1.0]
+
+
+def test_the_body_is_widest_at_the_meal_and_normal_far_from_it():
+    distances = [i * 0.1 for i in range(0, 81)]
+    scales = bulge_scales(distances, [4.0], 8.0)
+    widest = max(range(len(scales)), key=scales.__getitem__)
+    assert distances[widest] == pytest.approx(4.0, abs=0.05)
+    assert scales[widest] == pytest.approx(1.38)
+    assert scales[0] == pytest.approx(1.0, abs=0.001)
+    assert scales[-1] == pytest.approx(1.0, abs=0.001)
+
+
+def test_the_swelling_is_smooth():
+    distances = [i * 0.05 for i in range(0, 161)]
+    scales = bulge_scales(distances, [4.0], 8.0)
+    assert max(abs(a - b) for a, b in zip(scales, scales[1:], strict=False)) < 0.05
+
+
+def test_a_meal_in_the_head_or_at_the_tail_tip_is_not_visible():
+    assert max(bulge_scales([0.0, 0.5, 1.0], [0.0], 5.0)) == pytest.approx(1.0)
+    assert max(bulge_scales([4.5, 5.0], [5.0], 5.0)) == pytest.approx(1.0)
+
+
+def test_a_meal_fades_in_leaving_the_head_and_out_arriving_at_the_tail():
+    sizes = [max(bulge_scales([m], [m], 6.0)) - 1 for m in (0.0, 0.4, 0.8, 3.0, 5.0, 5.5, 6.0)]
+    assert sizes == sorted(sizes[:4]) + sorted(sizes[4:], reverse=True)
+    assert sizes[0] == 0 and sizes[-1] == 0
+
+
+def test_overlapping_meals_do_not_add_up():
+    one = bulge_scales([4.0], [4.0], 8.0)
+    two = bulge_scales([4.0], [4.0, 4.2], 8.0)
+    assert max(two) <= 1.38 + 1e-9
+    assert two[0] >= one[0]
