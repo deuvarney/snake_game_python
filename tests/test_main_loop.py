@@ -10,20 +10,14 @@ from snake.game import Status
 
 @pytest.fixture
 def play(monkeypatch):
-    """Run the app, feeding one batch of events per call to pygame.event.get().
+    """Run the app, feeding one batch of events per frame (per call to pygame.event.get()).
 
-    The loop calls event.get() twice per frame: the first only watches for QUIT,
-    the second handles input. Batches therefore go on every other call.
     Returns the App after the window has been closed.
     """
 
     def run(batches):
         app = App()
-        script = []
-        for batch in batches:
-            script += [[], batch]  # [drain loop, input loop]
-        script += [[], [pygame.event.Event(pygame.QUIT)]]
-        calls = iter(script)
+        calls = iter([*batches, [pygame.event.Event(pygame.QUIT)]])
         quit_event = pygame.event.Event(pygame.QUIT)
         monkeypatch.setattr(pygame.event, "get", lambda *a, **k: next(calls, [quit_event]))
         app.run()
@@ -63,3 +57,14 @@ def test_snake_walking_into_wall_ends_the_game(play):
     app = play([[key(pygame.K_RETURN)], *[[tick]] * 8])
     assert app.game.status is Status.LOST
     assert not app.game.running
+
+
+def test_keypress_queued_before_the_first_frame_is_not_lost():
+    """Input that is already waiting when the loop starts must still be handled."""
+    app = App()
+    pygame.event.clear()
+    pygame.event.post(key(pygame.K_RETURN))
+    pygame.time.set_timer(pygame.QUIT, 300, loops=1)
+    app.run()
+    pygame.time.set_timer(MOVE_SNAKE_EVENT, 0)
+    assert app.game.running

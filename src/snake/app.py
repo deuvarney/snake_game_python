@@ -34,14 +34,10 @@ class App:
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     return
+                self.handle(event)
 
             self.renderer.draw(self.game)
             self.clock.tick(c.FPS)
-
-            for event in pygame.event.get():
-                if event.type == pygame.QUIT:
-                    return
-                self.handle(event)
 
     def handle(self, event: pygame.event.Event) -> None:
         game = self.game
