@@ -14,6 +14,7 @@ from snake.layout import cell_rects
 from snake.menu import Panel, View
 from snake.render import Renderer
 from snake.settings import Settings, load_settings, save_settings
+from snake.storage import BrowserStore, FileStore, in_browser
 from snake.ui import panel_layout
 
 KEY_DIRECTIONS = {
@@ -32,9 +33,9 @@ class Page(Enum):
 
 
 class App:
-    def __init__(self, sound: bool = True, settings_path: Path | None = None):
-        """sound=False skips the mixer. settings_path is where settings are kept; None keeps
-        none (tests use that so they never touch a player's real file)."""
+    def __init__(self, sound: bool = True, store=None):
+        """sound=False skips the mixer. store is where settings are kept (see storage.py); None
+        keeps none (tests use that so they never touch a player's real settings)."""
         pygame.init()
         pygame.display.set_caption(c.CAPTION)
         self.clock = pygame.time.Clock()
@@ -44,8 +45,8 @@ class App:
         self.game = Game(Grid(c.COLUMNS, c.ROWS), c.START_POSITION)
         self.renderer = Renderer(self.screen, rects)
 
-        self.settings_path = settings_path
-        self.settings: Settings = load_settings(settings_path)
+        self.store = store
+        self.settings: Settings = load_settings(store)
         self.audio = Audio(enabled=sound)
         self.audio.apply(self.settings)
 
@@ -56,11 +57,13 @@ class App:
         self.interval_ms = self.settings.difficulty.interval_ms  # for the game in progress
         self.elapsed_ms = 0  # time since the last move
         self.mouse: tuple[int, int] | None = None  # where the pointer last was
+        self.countdown_ms: float | None = None  # time left of the get-ready count after a pause
 
     # --- the loop ------------------------------------------------------------------------
 
-    async def run(self) -> None:
-        """The main loop. It is async so that in a browser each frame can hand control back."""
+    async def run(self, on_first_frame=None) -> None:
+        """The main loop. It is async so that in a browser each frame can hand control back.
+        on_first_frame, if given, is called once the first frame has been drawn."""
         dt = 0
         while True:
             for event in pygame.event.get():
@@ -70,12 +73,22 @@ class App:
 
             self.update(dt)
             self.renderer.draw(self.game, self.progress, pygame.time.get_ticks(), self.view())
+            if on_first_frame is not None:
+                on_first_frame()
+                on_first_frame = None
             # After a long stall (a dragged window, say) move at most once, not in a burst.
             dt = min(self.clock.tick(c.FPS), self.interval_ms)
             await asyncio.sleep(0)
 
     def update(self, dt_ms: int) -> None:
         """Advance time, making a move each time a full interval has passed."""
+        if self.countdown_ms is not None:
+            self.countdown_ms -= dt_ms
+            if self.countdown_ms <= 0:
+                self.countdown_ms = None
+                self.game.resume()
+                self.audio.play("pause")
+            return
         if not self.game.running:
             return
         self.elapsed_ms += dt_ms
@@ -94,18 +107,39 @@ class App:
     # --- what is on screen ---------------------------------------------------------------
 
     def panel(self) -> Panel | None:
+        if self.counting_down:
+            return None
         self._sync_menu()
         if self.page is Page.SETTINGS:
             in_game = self.game.status in (Status.PAUSED, Status.PLAYING)
             return menu.settings_panel(self.settings, self.selected, in_game)
-        return menu.game_panel(self.game.status, self.selected)
+        return menu.game_panel(self.game.status, self.selected, self.game.score)
 
     def view(self) -> View:
         button = self.button_state()
         hot = button is not None and self.mouse is not None and self._over_button(self.mouse)
         return View(
-            self.panel(), self.settings.difficulty.label, not self.settings.sound, button, hot
+            self.panel(),
+            self.settings.difficulty.label,
+            not self.settings.sound,
+            button,
+            hot,
+            self._countdown_view(),
         )
+
+    @property
+    def counting_down(self) -> bool:
+        return self.countdown_ms is not None
+
+    def _countdown_view(self) -> tuple[int, float] | None:
+        """The number to show while getting ready, and how far through it we are."""
+        if self.countdown_ms is None:
+            return None
+        elapsed = c.COUNTDOWN_STEPS * c.COUNTDOWN_STEP_MS - self.countdown_ms
+        step = min(int(elapsed // c.COUNTDOWN_STEP_MS), c.COUNTDOWN_STEPS - 1)
+        return c.COUNTDOWN_STEPS - step, (
+            elapsed - step * c.COUNTDOWN_STEP_MS
+        ) / c.COUNTDOWN_STEP_MS
 
     def button_state(self) -> str | None:
         """What the corner button does now: "menu" opens the menu (pausing), "close" closes it,
@@ -129,6 +163,7 @@ class App:
 
     def handle(self, event: pygame.event.Event) -> None:
         if event.type == pygame.WINDOWFOCUSLOST:
+            self.countdown_ms = None
             self.game.pause()  # don't let the snake wander off while the window is in the background
             return
         if event.type == pygame.MOUSEMOTION:
@@ -145,6 +180,9 @@ class App:
         key = event.key
         if key == pygame.K_m:
             self._change_setting("sound", 0, wrap=True)
+        elif self.counting_down:
+            if key in PAUSE_KEYS:
+                self.countdown_ms = None  # changed their mind: back to the pause menu
         elif self.page is Page.SETTINGS:
             self._settings_key(key)
         elif self.game.status is Status.PLAYING:
@@ -200,10 +238,12 @@ class App:
             else:
                 self._change_setting(name, arrow or +1, wrap=not arrow)
         else:
-            self._choose(menu.game_panel(self.game.status, index).rows[index].id)
+            self._choose(menu.game_panel(self.game.status, index, self.game.score).rows[index].id)
 
     def _press_button(self) -> None:
-        if self.page is Page.SETTINGS:
+        if self.counting_down:
+            self.countdown_ms = None
+        elif self.page is Page.SETTINGS:
             self._leave_settings()
         elif self.game.status is Status.PLAYING:
             self.game.pause()
@@ -213,7 +253,7 @@ class App:
 
     def _menu_key(self, key: int) -> None:
         """Keys on the title, pause and game-over panels."""
-        panel = menu.game_panel(self.game.status, self.selected)
+        panel = menu.game_panel(self.game.status, self.selected, self.game.score)
         if self.game.paused and key in PAUSE_KEYS:
             self._choose(menu.RESUME)
         elif key == pygame.K_UP:
@@ -232,8 +272,8 @@ class App:
             game.start()
             self.elapsed_ms = 0
         elif row_id == menu.RESUME:
-            game.resume()
-            self.audio.play("pause")
+            # Don't let go at once: count down so the player can get their hands ready.
+            self.countdown_ms = c.COUNTDOWN_STEPS * c.COUNTDOWN_STEP_MS
         elif row_id == menu.OPEN_SETTINGS:
             self._game_selected = self.selected
             self.page = Page.SETTINGS
@@ -273,21 +313,25 @@ class App:
         if name == "volume":
             self.audio.play("eat")  # so the new loudness can be heard
         try:
-            save_settings(self.settings, self.settings_path)
+            save_settings(self.settings, self.store)
         except OSError:
             pass  # settings still apply for this session; there is just nowhere to keep them
 
 
-def settings_file() -> Path | None:
-    """Where this player's settings live, or None if there is no such place."""
+def settings_store():
+    """Where this player's settings live: local storage in a browser, otherwise a file in the
+    per-user folder; None if there is no such place."""
+    if in_browser():
+        return BrowserStore("fake-snake-settings")
     try:
-        return Path(pygame.system.get_pref_path("snake-game", "fake-snake")) / "settings.json"
+        folder = Path(pygame.system.get_pref_path("snake-game", "fake-snake"))
     except (AttributeError, pygame.error):
         return None
+    return FileStore(folder / "settings.json")
 
 
-async def main() -> None:
+async def main(on_first_frame=None) -> None:
     try:
-        await App(settings_path=settings_file()).run()
+        await App(store=settings_store()).run(on_first_frame)
     finally:
         pygame.quit()

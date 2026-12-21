@@ -104,6 +104,7 @@ class Renderer:
         self._draw_particles()
         if game.paused:
             self._dim()
+        self._draw_countdown(view)
         self._draw_panel(game, view)
 
         self.target.fill(c.FRAME_EDGE)
@@ -455,6 +456,20 @@ class Renderer:
                 (centre[0] - scale, centre[1] - scale),
                 c.BODY_RADIUS * 0.17 * scale,
             )
+
+    def _draw_countdown(self, view: View) -> None:
+        """The big number of the get-ready count: it starts large and shrinks to its size,
+        then fades a little before the next one."""
+        if view.countdown is None:
+            return
+        number, fraction = view.countdown
+        surface = self.fonts.text("display", c.COUNTDOWN_SIZE, str(number), c.TEXT, c.OUTLINE, 4)
+        ease = 1 - (1 - min(fraction * 1.6, 1.0)) ** 3  # settles quickly, then holds
+        scale = 1 + c.COUNTDOWN_POP * (1 - ease)
+        size = (round(surface.get_width() * scale), round(surface.get_height() * scale))
+        shown = pygame.transform.smoothscale(surface, size)
+        shown.set_alpha(round(255 * min(1.0, (1 - fraction) * 4 + 0.35)))
+        self.screen.blit(shown, shown.get_rect(center=self.board_rect.center))
 
     def panel_ready(self, game: Game) -> bool:
         """Whether a menu panel may be on screen. After a loss it waits for the death animation."""

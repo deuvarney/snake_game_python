@@ -5,9 +5,11 @@ import asyncio
 import pygame
 import pytest
 
+from snake import constants as c
 from snake.app import App
 from snake.game import Status
 from snake.settings import Difficulty
+from snake.storage import FileStore
 
 INTERVAL = Difficulty.REGULAR.interval_ms
 
@@ -20,6 +22,14 @@ class FakeClock:
 
     def tick(self, fps=0):
         return self.ms
+
+
+GET_READY = c.COUNTDOWN_STEPS * c.COUNTDOWN_STEP_MS
+
+
+def get_ready(app):
+    """Sit out the count after choosing Resume."""
+    app.update(GET_READY)
 
 
 def key(k):
@@ -150,6 +160,7 @@ def test_p_and_escape_pause_and_resume(started):
         started.handle(key(k))
         assert started.game.paused
         started.handle(key(k))
+        get_ready(started)
         assert started.game.running
 
 
@@ -167,6 +178,7 @@ def test_a_paused_snake_stays_where_it_is_on_screen(started):
     started.handle(key(pygame.K_p))
     assert started.progress == moving  # it doesn't jump to the end of its move
     started.handle(key(pygame.K_p))
+    get_ready(started)
     started.update(INTERVAL // 2)
     assert started.game.head == (7, 4)  # and carries on from there
 
@@ -175,6 +187,7 @@ def test_enter_on_a_paused_game_resumes_it_and_never_restarts_it(started):
     started.update(INTERVAL)
     started.handle(key(pygame.K_p))
     started.handle(key(pygame.K_RETURN))  # "Resume" is the highlighted row
+    get_ready(started)
     assert started.game.running
     assert started.game.head == (7, 4)
 
@@ -268,7 +281,7 @@ def test_the_app_still_runs_when_there_is_no_sound_device(monkeypatch):
 
 
 def settings_app(tmp_path=None):
-    return App(settings_path=None if tmp_path is None else tmp_path / "settings.json")
+    return App(store=None if tmp_path is None else FileStore(tmp_path / "settings.json"))
 
 
 def open_settings(app):
@@ -385,6 +398,7 @@ def test_a_new_speed_waits_for_the_next_game(app):
     app.handle(key(pygame.K_ESCAPE))
     app.handle(key(pygame.K_UP))
     app.handle(key(pygame.K_RETURN))  # resume
+    get_ready(app)
     app.update(Difficulty.HARD.interval_ms)
     assert app.game.head == (6, 4)  # still the Regular pace
     app.update(INTERVAL - Difficulty.HARD.interval_ms)
@@ -415,6 +429,7 @@ def test_the_menu_highlight_starts_from_the_top_in_each_new_state(started):
     started.handle(key(pygame.K_DOWN))
     assert started.panel().selected == 1
     started.handle(key(pygame.K_ESCAPE))  # resume
+    get_ready(started)
     started.handle(key(pygame.K_p))
     assert started.panel().selected == 0
 
@@ -475,7 +490,7 @@ def test_a_damaged_settings_file_starts_with_the_defaults(tmp_path):
 
 
 def test_a_settings_file_that_cannot_be_written_does_not_stop_the_game(tmp_path):
-    app = App(settings_path=tmp_path / "missing-folder" / "settings.json")
+    app = App(store=FileStore(tmp_path / "missing-folder" / "settings.json"))
     open_settings(app)
     app.handle(key(pygame.K_RIGHT))
     assert app.settings.difficulty is Difficulty.HARD  # still applies this session
@@ -565,6 +580,7 @@ def test_the_corner_button_pauses_a_game_and_resumes_it(started):
     assert started.game.status is Status.PAUSED
     assert started.view().button == "close"
     started.handle(click(pygame.Rect(*MENU_BUTTON).center))
+    get_ready(started)
     assert started.game.status is Status.PLAYING
 
 
@@ -598,3 +614,114 @@ def test_a_hidden_game_over_panel_cannot_be_clicked(started):
 def test_clicking_while_playing_does_not_steer_or_pause(started):
     started.handle(click((300, 300)))
     assert started.game.status is Status.PLAYING
+
+
+# --- getting ready after a pause ---------------------------------------------------------------
+
+
+@pytest.fixture
+def paused(started):
+    started.update(INTERVAL // 2)
+    started.handle(key(pygame.K_p))
+    return started
+
+
+def test_resume_starts_a_count_and_the_snake_stays_still_until_it_ends(paused):
+    before = (paused.game.head, paused.progress)
+    paused.handle(key(pygame.K_RETURN))
+    assert paused.counting_down and paused.game.paused
+    paused.update(GET_READY - 1)
+    assert paused.game.paused and (paused.game.head, paused.progress) == before
+    paused.update(1)
+    assert not paused.counting_down and paused.game.running
+
+
+def test_the_count_shows_three_two_one_with_how_far_through_each(paused):
+    paused.handle(key(pygame.K_RETURN))
+    assert paused.view().countdown == (3, 0.0)
+    paused.update(c.COUNTDOWN_STEP_MS // 2)
+    number, fraction = paused.view().countdown
+    assert number == 3 and fraction == pytest.approx(0.5)
+    paused.update(c.COUNTDOWN_STEP_MS // 2)
+    assert paused.view().countdown[0] == 2
+    paused.update(c.COUNTDOWN_STEP_MS)
+    assert paused.view().countdown[0] == 1
+    paused.update(c.COUNTDOWN_STEP_MS - 1)
+    assert paused.view().countdown[0] == 1  # never shows 0 or a number out of range
+
+
+def test_no_countdown_and_no_menu_panel_unless_getting_ready(paused):
+    assert paused.view().countdown is None and paused.view().panel is not None
+    paused.handle(key(pygame.K_RETURN))
+    assert paused.view().countdown is not None and paused.view().panel is None
+
+
+def test_the_count_is_not_made_of_game_time(paused):
+    """Moves wait for the count; none are made in a long frame that spans it."""
+    paused.handle(key(pygame.K_RETURN))
+    head = paused.game.head
+    paused.update(GET_READY + INTERVAL // 4)
+    assert paused.game.head == head  # only the quarter past the end counted, so no move yet
+
+
+def test_steering_during_the_count_is_ignored(paused):
+    paused.handle(key(pygame.K_RETURN))
+    paused.handle(key(pygame.K_UP))
+    get_ready(paused)
+    assert not paused.game.turns
+
+
+def test_escape_during_the_count_goes_back_to_the_pause_menu(paused):
+    paused.handle(key(pygame.K_RETURN))
+    paused.handle(key(pygame.K_ESCAPE))
+    assert not paused.counting_down and paused.game.paused
+    assert paused.panel().heading == "Paused"
+    paused.update(GET_READY * 2)
+    assert paused.game.paused  # it did not resume by itself
+
+
+def test_the_corner_button_cancels_the_count(paused):
+    from snake.constants import MENU_BUTTON
+
+    paused.handle(key(pygame.K_RETURN))
+    assert paused.view().button == "close"
+    paused.handle(click(pygame.Rect(*MENU_BUTTON).center))
+    assert not paused.counting_down and paused.game.paused
+
+
+def test_losing_focus_during_the_count_cancels_it(paused):
+    paused.handle(key(pygame.K_RETURN))
+    paused.handle(pygame.event.Event(pygame.WINDOWFOCUSLOST))
+    assert not paused.counting_down and paused.game.paused
+
+
+def test_the_menu_cannot_be_clicked_during_the_count(paused):
+    paused.handle(key(pygame.K_RETURN))
+    paused.handle(click((346, 200)))
+    assert paused.counting_down
+
+
+def test_m_still_works_during_the_count(paused):
+    paused.handle(key(pygame.K_RETURN))
+    paused.handle(key(pygame.K_m))
+    assert not paused.settings.sound and paused.counting_down
+
+
+def test_the_count_draws_and_the_number_is_visible(paused):
+    paused.handle(key(pygame.K_RETURN))
+    paused.renderer.draw(paused.game, paused.progress, 0, paused.view())
+    centre = paused.renderer.board_rect.center
+    around = [
+        paused.renderer.screen.get_at((centre[0] + dx, centre[1] + dy))[:3]
+        for dx in range(-20, 21, 4)
+        for dy in range(-30, 31, 4)
+    ]
+    assert any(max(p) > 235 for p in around)  # white-ish text over the dimmed board
+
+
+def test_resuming_again_after_cancelling_gives_a_fresh_count(paused):
+    paused.handle(key(pygame.K_RETURN))
+    paused.update(GET_READY - 100)
+    paused.handle(key(pygame.K_ESCAPE))
+    paused.handle(key(pygame.K_RETURN))
+    assert paused.view().countdown == (3, 0.0)

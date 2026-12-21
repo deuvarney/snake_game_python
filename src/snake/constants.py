@@ -149,3 +149,9 @@ KEY_FILL: Colour = (234, 242, 240)
 KEY_EDGE: Colour = (132, 156, 156)
 KEY_TEXT: Colour = (24, 40, 48)
 MENU_BUTTON_FILL: Colour = (196, 222, 218)
+
+# Getting ready after a pause: a short countdown before the snake moves again
+COUNTDOWN_STEPS = 3
+COUNTDOWN_STEP_MS = 500
+COUNTDOWN_SIZE = 110
+COUNTDOWN_POP = 0.55  # how much bigger a number starts than it ends, as a share of its size

@@ -64,32 +64,53 @@ Size is a rough effort: small (an hour), medium (an afternoon), large (days).
 - The score bar shows the difficulty and "Sound off"
 - Menus use arrows and Enter; Enter on the title still starts the game
 
-## Animation and look (planned, in this order)
+### Step 7: the web version, mouse and touch, and polish (branch `feature/web-build`)
 
-Each step is its own pull request. They build on `motion.py` and the `progress` value.
+- **Runs in the browser** with pygbag: `tools/build_web.py`, a loading page of our own (animated snake chasing a pulsing apple, a title that bounces in, a progress bar fed by the real download, a fade into the game), a generated icon, and a browser smoke test (`pytest -m web`, Playwright) that loads it, clicks through Settings and checks that the choice was saved in the browser
+- **GitHub Pages**: the `pages` workflow tests, builds and publishes on every change to `main`; CI also runs the smoke test on pull requests
+- Mouse and touch: menu rows and the settings arrows are clickable, the highlight follows the pointer, and a button at the top right opens the pause menu and closes menus
+- After Resume, a 3-2-1 count before the snake moves; Esc, P, the corner button or losing focus cancels it
+- "Game over" with the final score replaces the old lose text, and "You won!" shows the score too
+- The settings page keeps one size whatever is chosen
+- Settings are kept in local storage in the browser and in a file on the desktop (`storage.py`)
+- **Bug found and fixed on the way:** closing and re-opening the audio mixer to match the sounds' format made the browser build stop after its first frame on about one load in ten. The sounds are now converted to the mixer's format instead.
 
-7. **Triangular tail.** Small to medium. The tail ends in a rounded point now; taper it towards a triangle, so the end of the snake reads clearly. It touches the body width in `motion` (a width profile along the path, which `bulge_scales` already gives the head and the meals) and the tail drawing, plus a test that the width reaches a minimum at the last cell. Check it on corners, where a pointed end can fold over itself.
-8. **Adaptive detail by CPU speed.** Medium. Measure the time each frame takes (drawing only, averaged over about a second) and move between quality tiers: for example 2x supersampling, then 1x; fewer particles; the soft shadow replaced by a simple one. Step down quickly and up slowly, with a gap between the two thresholds so it does not flicker, and an option in Settings to fix the tier. Frames cost about 0.5 to 2 ms on a desktop now, so this is not needed there. It matters for a web build, where the same drawing is several times slower, and I would tune the thresholds on real hardware then rather than guess. The rules and the fixed timestep must not change with the tier. Only drawing and effects do.
-9. **Music.** Small to medium. There is no music yet. It would be synthesised or composed in code too (a short looping tune on a few voices), with its own mute. Left out of step 5 because a tune that is pleasant to hear for ten minutes is a design job, and I cannot listen to it.
-10. **Isometric camera (optional).** Large. A `to_screen(x, y, z)` projection with a diamond board and depth-sorted drawing. The rules do not care about the camera. Only if the shaded top-down look is not enough; real 3D (OpenGL or an engine) would be a rewrite of the rendering and would make a web build much harder.
+Measured in headless Chromium: drawing costs 1-2.3 ms a frame and the loop holds 60 fps (see #4 and #5).
 
-## Planned: process
+## Animation and look (planned)
 
-1. **Require the CI checks on `main`** (repository settings). Small. Keeps broken changes from merging.
-2. **Add a licence.** Small. A public repo with no licence is "all rights reserved", so nobody can reuse it.
-3. **Developer mode**: a `--seed N` option, a way to start with a long snake or food at a chosen cell, and a slow-motion and debug overlay for tuning animation. Small. Makes win-condition and animation checks possible without playing for ten minutes.
-4. **Frame snapshots.** Small. Render a few frames offscreen and compare them, with a tolerance, against stored images, so a visual change shows up in review.
-5. **Type checking** (`ty` or `pyright`) in CI. Small. The rules and motion modules are already typed.
+Each is its own pull request. They build on `motion.py` and the `progress` value.
+
+1. **Triangular tail** (#3). Small to medium. The tail ends in a rounded point now; taper it towards a triangle. It needs a width profile along the path (`bulge_scales` already scales width for meals) and a test that the width is smallest at the last cell. Check it on corners, where a pointed end can fold over itself.
+2. **Research: cheaper drawing** (#4). Small. A spike on what to precompute or cache, since the game lives on a grid: the smoothed path once per move rather than per frame, tables for cell centres and corner arcs, reusing the snake layer, caching menu panels. Profile first, then one issue per change worth making.
+3. **Adaptive detail by device speed** (#5). Medium. Measure frame time and move between quality tiers (supersampling, particles, soft shadows) with a gap between the thresholds so it does not flicker, and a Settings choice of Auto or fixed. It matters most for phones in the browser; tune on real hardware. Only drawing and effects change with the tier, never the rules.
+4. **Music** (#6). Small to medium. A synthesised looping tune with its own volume. Needs a person to listen to it.
+5. **Isometric camera or real 3D (optional)** (#7). Large. Only if the shaded top-down look is not enough; real 3D would be a rewrite of the rendering and would make the web build much harder.
+
+## Planned: platform and web
+
+- **Touch controls** (#17). Medium. Menus already work by tap; steering needs swipes or an on-screen pad, and the page needs checking on phones.
+- **Don't depend on pygbag's CDN at runtime** (#18). Small to medium. Self-host or pin the runtime; the browser gets pygame-ce 2.5.7, the desktop 2.5.8.
+- **Check the sound in real browsers and on phones** (#19). Small. Nothing automated can hear it.
+- **Web page polish** (#20). Small to medium. Share preview, home-screen manifest, fullscreen.
 
 ## Planned: mechanics
 
 Each of these changes how the game plays, so none is built until chosen.
 
-1. **Leaderboard.** Medium. The game-over panel and settings now exist, so this is a new page. Keep the best few scores per difficulty (they are not comparable between speeds) with a date, in a JSON file beside `settings.json`, written the same safe way. Ask for initials or use a name from settings. A pure `scores.py` with tests, like `settings.py`. Online scores need a server, so that is a separate decision.
-2. **Speed that rises with score.** Small. Each difficulty has a base move interval, so this is a function of score on top of it.
-3. **Variants.** Medium. Wrap-around walls, bonus food that times out, obstacles and levels.
-4. **Accessibility.** Small. A reduced-motion option, a colour-blind-safe palette, key rebinding, and a resizable window that scales a fixed logical surface.
+1. **Leaderboard** (#13). Medium. The best few scores per difficulty, kept through `storage.py`, with name entry. A pure `scores.py` with tests. Online scores need a server, so that is a separate decision.
+2. **Speed that rises with score** (#14). Small. A function of score on top of each difficulty's base interval, as a Settings choice.
+3. **Variants** (#15). Medium. Wrap-around walls, bonus food that times out, obstacles and levels.
+4. **Accessibility** (#16). Small to medium. Reduced motion, a colour-blind-safe palette, key rebinding and WASD, scaling.
 
-## Planned: platform
+## Planned: process
 
-- **Web build** (pygbag, browser smoke test, GitHub Pages). Large. Needs an async main loop and a browser test; the fixed-timestep loop already avoids `set_timer`. Pre-render sprites rather than scaling every frame, because that is slow in the browser. Only if you want people to play without installing anything.
+1. **Require the CI checks on `main`** (#8). Small. Keeps broken changes from merging, and now from being published.
+2. **Add a licence** (#9). Small. A public repo with no licence is "all rights reserved".
+3. **Developer mode** (#10): `--seed N`, a chosen start, slow motion and a debug overlay. Small.
+4. **Frame snapshots** (#11). Small. Compare rendered frames against stored images, with a tolerance.
+5. **Type checking** (#12) in CI. Small. The pure modules are already typed.
+
+## How the roadmap and the issues fit together
+
+This file is the overview and the order of work; the details and discussion live in the GitHub issues, one per item, labelled by area (`area: graphics`, `area: ui`, `area: web`, ...) and by kind (`enhancement`, `bug`, `chore`, `question` for research). A pull request closes the issues it finishes ("Closes #N"), and the item moves from "planned" to "built" here. When something new comes up, open an issue first and add it here only if it changes the plan.

@@ -35,6 +35,7 @@ class Panel:
     note: str | None = None
     hints: tuple[tuple[tuple[str, ...], str], ...] = ()  # (keys, what they do)
     anchor: str = "top"  # "top" keeps clear of the snake's start; "centre" for the big one
+    min_width: int = 0  # at least this wide, so a panel whose text changes keeps its size
 
 
 @dataclass(frozen=True)
@@ -46,6 +47,7 @@ class View:
     muted: bool = False
     button: str | None = None  # the corner button: "menu" opens the menu, "close" closes it
     button_hot: bool = False  # the mouse is over it
+    countdown: tuple[int, float] | None = None  # (the number to show, how far through it, 0 to 1)
 
 
 MOVE = (("UP", "DOWN"), "Move")
@@ -62,7 +64,7 @@ def move_selection(selected: int, step: int, count: int) -> int:
     return (selected + step) % count
 
 
-def game_panel(status: Status, selected: int = 0) -> Panel | None:
+def game_panel(status: Status, selected: int = 0, score: int = 0) -> Panel | None:
     """The title, pause or game-over panel for the game's status; none while playing."""
     if status is Status.PLAYING:
         return None
@@ -78,15 +80,28 @@ def game_panel(status: Status, selected: int = 0) -> Panel | None:
         Row(OPEN_SETTINGS, "Settings"),
     )
     if status is Status.WON:
-        return Panel("You won!", rows, selected, tone="win", hints=(MOVE, SELECT, SOUND_HINT))
+        return Panel(
+            "You won!",
+            rows,
+            selected,
+            tone="win",
+            note=f"You filled the whole board. Final score: {score}",
+            hints=(MOVE, SELECT, SOUND_HINT),
+        )
     if status is Status.LOST:
         return Panel(
-            r"You lost! :'\(", rows, selected, tone="lose", hints=(MOVE, SELECT, SOUND_HINT)
+            "Game over",
+            rows,
+            selected,
+            tone="lose",
+            note=f"Final score: {score}",
+            hints=(MOVE, SELECT, SOUND_HINT),
         )
     return Panel("Fake Snake", rows, selected, hints=(MOVE, SELECT, PAUSE_HINT, SOUND_HINT))
 
 
 SETTINGS_ROWS = ("difficulty", "sound", "volume", BACK)
+SETTINGS_WIDTH = 520  # wide enough for the longest note, so the page never changes size
 
 
 def settings_panel(settings: Settings, selected: int = 0, in_game: bool = False) -> Panel:
@@ -122,5 +137,11 @@ def settings_panel(settings: Settings, selected: int = 0, in_game: bool = False)
     )
     note = speed + (" Applies to the next game." if in_game else "")
     return Panel(
-        "Settings", rows, selected, note=note, hints=(MOVE, CHANGE, GO_BACK), anchor="centre"
+        "Settings",
+        rows,
+        selected,
+        note=note,
+        hints=(MOVE, CHANGE, GO_BACK),
+        anchor="centre",
+        min_width=SETTINGS_WIDTH,
     )

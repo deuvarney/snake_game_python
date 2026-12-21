@@ -15,18 +15,43 @@ def played(monkeypatch):
     return log
 
 
-def test_every_sound_is_loaded_and_the_mixer_matches_the_samples():
+def test_every_sound_is_loaded():
     audio = Audio()
     assert audio.available
     assert set(audio.sounds) == {"eat", "turn", "die", "win", "pause"}
-    freq, size, channels = pygame.mixer.get_init()
-    assert (freq, size, channels) == (synth.RATE, -16, 1)
 
 
-def test_a_sound_lasts_as_long_as_it_was_made_to():
+@pytest.mark.parametrize(("rate", "channels"), [(22050, 1), (44100, 2), (48000, 2), (44100, 1)])
+def test_the_mixer_is_used_as_it_is_and_a_sound_lasts_as_long_as_it_was_made_to(
+    rate, channels, monkeypatch
+):
+    pygame.mixer.quit()
+    pygame.mixer.init(frequency=rate, size=-16, channels=channels)
+    before = pygame.mixer.get_init()
+
+    def never(*a, **k):
+        raise AssertionError("the mixer must not be closed and re-opened")
+
+    monkeypatch.setattr(pygame.mixer, "quit", never)
+    monkeypatch.setattr(pygame.mixer, "init", never)
     audio = Audio()
+    assert pygame.mixer.get_init() == before
     samples, _ = synth.make_sounds()["eat"]
     assert audio.sounds["eat"].get_length() == pytest.approx(len(samples) / synth.RATE, abs=0.01)
+
+
+def test_the_mixer_is_started_if_nothing_has_started_it():
+    pygame.mixer.quit()
+    assert pygame.mixer.get_init() is None
+    assert Audio().available
+    assert pygame.mixer.get_init() is not None
+
+
+def test_a_mixer_that_is_not_16_bit_means_silence(monkeypatch):
+    monkeypatch.setattr(pygame.mixer, "get_init", lambda: (44100, 32, 2))
+    audio = Audio()
+    assert not audio.available
+    audio.play("eat")  # and nothing goes wrong
 
 
 def test_playing_works_and_unknown_names_are_ignored():

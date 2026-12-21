@@ -70,6 +70,27 @@ def to_bytes(samples: list[int]) -> bytes:
     return array("h", samples).tobytes()
 
 
+def to_format(samples: list[int], rate: int, channels: int) -> bytes:
+    """The samples (made at RATE, mono) as 16-bit bytes for a mixer already running at `rate`
+    with `channels` channels. Resamples by linear interpolation and repeats each sample for
+    every channel. Used because re-opening the mixer to match our format hangs in the browser."""
+    if rate == RATE:
+        resampled = samples
+    else:
+        count = max(1, round(len(samples) * rate / RATE))
+        step = (len(samples) - 1) / max(1, count - 1)
+        resampled = []
+        for i in range(count):
+            position = i * step
+            low = int(position)
+            high = min(low + 1, len(samples) - 1)
+            fraction = position - low
+            resampled.append(round(samples[low] + (samples[high] - samples[low]) * fraction))
+    if channels > 1:
+        resampled = [v for v in resampled for _ in range(channels)]
+    return to_bytes(resampled)
+
+
 def make_sounds(rng: random.Random | None = None) -> dict[str, tuple[list[int], float]]:
     """Every sound the game uses, as (samples, volume)."""
     rng = rng or random.Random(0)

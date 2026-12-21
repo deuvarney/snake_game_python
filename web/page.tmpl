@@ -1,0 +1,686 @@
+<html lang="en-us"><script src="{{cookiecutter.cdn}}pythons.js" type=module id="site" data-python="python{{cookiecutter.PYBUILD}}" data-LINES=42 data-COLUMNS=132 data-os="vtx,snd,gui" async defer>#<!--
+
+print("""
+Loading {{cookiecutter.title}} from {{cookiecutter.archive}}.apk
+    Pygbag Version : {{cookiecutter.version}}
+    Template Version : 0.9.3
+    Python  : {{cookiecutter.PYBUILD}}
+    CDN URL : {{cookiecutter.cdn}}
+    Screen  : {{cookiecutter.width}}x{{cookiecutter.height}}
+    Title   : {{cookiecutter.title}}
+    Folder  : {{cookiecutter.directory}}
+    Authors : {{cookiecutter.authors}}
+    SPDX-License-Identifier: {{cookiecutter.spdx}}
+
+""")
+
+import sys
+import asyncio
+import platform
+import json
+from pathlib import Path
+
+# do not rename
+async def custom_site():
+    import embed
+    platform.document.body.style.background = "#0b1d22"
+
+    platform.window.transfer.hidden = true
+    platform.window.canvas.style.visibility = "visible"
+
+
+    bundle = "{{cookiecutter.archive}}"
+
+    # the C or js loader could do that but be explicit.
+    appdir = Path(f"/data/data/{bundle}") # /data/data/{{cookiecutter.archive}}
+    appdir.mkdir()
+
+
+    # unpack filesystem from compressed archive into work dir
+    if platform.window.location.host.find('.itch.zone')>0:
+        import zipfile
+        async with platform.fopen("{{cookiecutter.archive}}.apk", "rb") as archive:
+            with zipfile.ZipFile(archive) as zip_ref:
+                zip_ref.extractall(appdir.as_posix())
+    else:
+        import tarfile
+        async with platform.fopen("{{cookiecutter.archive}}.tar.gz", "rb") as archive:
+            tar = tarfile.open(fileobj=archive, mode="r:gz")
+            tar.extractall(path=appdir.as_posix(), filter='tar')
+            tar.close()
+
+    # preloader will change to work dir and prepend it to sys.path
+    platform.run_main(PyConfig, loaderhome= appdir / "assets", loadermain=None)
+
+
+    # wait preloading complete : that includes images and wasm compilation of bundled modules
+    while embed.counter()<0:
+        await asyncio.sleep(.1)
+
+    main = appdir / "assets" / "main.py"
+
+    # TODO: test for window.webkitAudioContext and block aio loop until gesture if accessing media manager play
+    # before a gesture is recorded ( touch or click )
+
+    # test/wait user media interaction
+    if not platform.window.MM.UME:
+
+        # now that apk is mounted we have access to font cache
+        # but we need to fill __file__ that is not yet set
+        __import__(__name__).__file__ = main
+
+        # now make a prompt
+        msg  = "Ready to start ! Please click/touch page"
+        platform.window.splash_ready()  # the page turns its loading bar into a Play button
+        print("\n"*4, f"    * Waiting for media user engagement. {msg} *" , "\n"*4)
+
+        while not platform.window.MM.UME:
+            await asyncio.sleep(.1)
+
+    # start async top level machinery if not started and add a console in any case if requested.
+    await TopLevel_async_handler.start_toplevel(platform.shell, console=window.python.config.debug)
+
+    # now that apk is mounted we have access to font cache
+    # but we need to fill __file__/__name__ that are not yet set
+    __import__(__name__).__file__ = main
+
+
+    def ui_callback(pkg):
+        platform.window.infobox.innerText = f"installing {pkg}"
+
+    await shell.source(main, callback=ui_callback)
+
+    # if you don't reach that step
+    # your main.py has an infinite sync loop somewhere !
+
+    platform.window.infobox.style.display = "none"
+    platform.window.config.gui_divider = 1
+    platform.window.window_resize()
+    print("default.tmpl: done")
+
+    shell.interactive()
+
+asyncio.run( custom_site() )
+
+
+
+
+
+
+
+
+
+
+
+
+# BEGIN BLOCK
+#
+# now this is the html part you can (and should) customize
+# It is not mandatory : pygame-script when it reads the first line (also called
+# shebang ) of above code create absolute minimal widget set
+# required for running with default rules
+#
+# do not alter that comment block it is separating python code from html code
+# =============================================================================
+# --></script><head><!--
+//=============================================================================
+//
+//
+//
+//
+//
+//
+//
+
+    {%- if cookiecutter.comment != "" -%}
+{{cookiecutter.comment}}
+    {% endif %}
+
+--><script type="application/javascript">
+// END BLOCK
+
+
+
+// this dict is available under PyConfig.config from __main__
+
+config = {
+    xtermjs : "{{cookiecutter.xtermjs}}" ,
+    _sdl2 : "canvas",
+    user_canvas : 0,
+    user_canvas_managed : 0,
+    gui_divider : 2,
+    ume_block : {{cookiecutter.ume_block}},
+    can_close : {{cookiecutter.can_close}},
+    archive : "{{cookiecutter.archive}}",
+    gui_debug : 2,
+    cdn : "{{cookiecutter.cdn}}",
+    autorun : {{cookiecutter.autorun}},
+    PYBUILD : "{{cookiecutter.PYBUILD}}",
+    fb_ar   :  1.77,
+    fb_width : "{{cookiecutter.width}}",
+    fb_height : "{{cookiecutter.height}}"
+}
+
+function show_infobox() {
+    infobox.style.display = "block";
+
+    // Measure box
+    const w = infobox.offsetWidth;
+    const h = infobox.offsetHeight;
+
+    // Center in viewport
+    const left = (window.innerWidth - w) / 2;
+    const top = (window.innerHeight - h) / 2;
+
+    infobox.style.left = left + "px";
+    infobox.style.top = top + "px";
+}
+
+</script>
+
+    <!-- Based on pygbag 0.9.3's default template (MIT licence), with our own loading screen.
+         When pygbag is upgraded, compare this with the new default. -->
+    <title>{{cookiecutter.title}}</title>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="height=device-height, initial-scale=1.0">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes"/>
+
+
+    <meta name="theme-color" content="#0b1d22">
+    <meta name="description" content="Fake Snake: a snake game you can play in the browser. Four speeds, smooth movement, and a snake that digests its food.">
+    <meta property="og:title" content="{{cookiecutter.title}}">
+    <meta property="og:description" content="A snake game you can play in the browser.">
+    <link rel="icon" type="image/png" href="favicon.png">
+    <link rel="apple-touch-icon" href="favicon.png">
+
+    <style>
+        #status {
+            display: inline-block;
+            vertical-align: top;
+            margin-top: 20px;
+            margin-left: 30px;
+            font-weight: bold;
+            color: rgb(120, 120, 120);
+        }
+
+        #progress {
+            height: 20px;
+            width: 300px;
+        }
+
+        #infobox {
+            position: fixed; /* center relative to viewport */
+            background: green;
+            color: blue;
+            font-weight: bold;
+            padding: 12px 24px;
+ /*           display: none; */
+            z-index: 999999;
+        }
+        div.emscripten { text-align: center; }
+        div.emscripten_border { border: 1px solid black; }
+        div.thick_border { border: 4px solid black; }
+
+        /* the canvas *must not* have any border or padding, or mouse coords will be wrong */
+        /* average size of droid screen 470dp x 320dp  */
+        canvas.emscripten {
+            border: 0px none;
+            background-color: transparent;
+            width: 100%;
+            height: 100%;
+            z-index: 5;
+
+            padding: 0;
+            margin: 0 auto;
+
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: 0;
+            right: 0;
+        }
+
+        body {
+            font-family: arial;
+            margin: 0;
+            padding: none;
+            background-color:powderblue;
+        }
+
+        .topright{
+           position:absolute;
+           top:0px;
+           right:0px;
+        }
+
+        .bottomright {
+            position:absolute;
+            top: 40%;
+            right: 0px;
+        }
+
+        .center {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .trinfo{
+           position: relative;
+           right: 0px;
+           border: 1px solid black;
+        }
+
+        .framed{
+           position: relative;
+           top: 150px;
+           right: 10px;
+           border: 1px solid black;
+        }
+
+        /* ---- Our loading screen. These rules come after pygbag's, so they win. ---- */
+        @font-face {
+            font-family: "Lilita One";
+            src: url("LilitaOne-Regular.ttf") format("truetype");
+            font-display: swap;
+        }
+        :root {
+            --teal: #2cc8b2;
+            --deep: #0b1d22;
+            --frame: #182830;
+            --green-top: #68de78;
+            --green-bottom: #30a450;
+            --apple: #e53838;
+            --text: #f6fcfa;
+            --muted: #a0cdc6;
+            --p: 0;             /* real download progress, 0 to 1, set by the script below */
+        }
+        html, body { height: 100%; }
+        body {
+            overflow: hidden;
+            background: var(--deep) !important;
+            font-family: "Varela Round", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        canvas.emscripten { touch-action: none; }
+        #transfer, #infobox { display: none !important; }   /* pygbag's own boxes */
+
+        #splash {
+            position: fixed;
+            inset: 0;
+            z-index: 999990;
+            display: grid;
+            place-items: center;
+            overflow: hidden;
+            color: var(--text);
+            background:
+                radial-gradient(ellipse at 50% 38%, #174a52 0%, #0f2f36 38%, var(--deep) 75%);
+            transition: opacity .6s ease, transform .6s ease, visibility 0s .6s;
+        }
+        #splash.done { opacity: 0; transform: scale(1.04); visibility: hidden; pointer-events: none; }
+
+        /* the board, drifting past: tiles like the game's, fading out towards the edges */
+        #splash .board {
+            position: absolute;
+            inset: -64px;
+            background-color: #12363d;
+            background-image:
+                linear-gradient(45deg, #ffffff0d 25%, transparent 25%, transparent 75%, #ffffff0d 75%),
+                linear-gradient(45deg, #ffffff0d 25%, transparent 25%, transparent 75%, #ffffff0d 75%);
+            background-size: 128px 128px;
+            background-position: 0 0, 64px 64px;
+            -webkit-mask-image: radial-gradient(ellipse at 50% 45%, transparent 8%, #000 90%);
+                    mask-image: radial-gradient(ellipse at 50% 45%, transparent 8%, #000 90%);
+            opacity: .55;
+            animation: drift 24s linear infinite;
+        }
+        @keyframes drift { to { transform: translate(64px, 64px); } }
+
+        #splash .stack {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: clamp(10px, 2.4vh, 20px);
+            padding: 24px;
+            text-align: center;
+        }
+
+        /* the logo: a snake chasing an apple round and round */
+        #splash .logo {
+            width: clamp(120px, 26vmin, 190px);
+            height: auto;
+            overflow: visible;
+            filter: drop-shadow(0 8px 0 #00000040) drop-shadow(0 0 28px #2cc8b255);
+            animation: pop .7s cubic-bezier(.2, 1.5, .4, 1) both;
+        }
+        #splash .orbit { transform-origin: 60px 60px; animation: spin 2.6s linear infinite; }
+        #splash .apple { transform-origin: 60px 60px; animation: pulse 1.3s ease-in-out infinite; }
+        #splash .tongue { transform-origin: 0 9px; animation: flick 1.3s ease-in-out infinite; }
+        #splash .eyes { animation: blink 4.2s infinite; transform-origin: 0 5px; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+        @keyframes flick { 0%, 55%, 100% { transform: scaleY(.15); } 70%, 85% { transform: scaleY(1); } }
+        @keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
+        @keyframes pop { from { opacity: 0; transform: scale(.4) rotate(-20deg); } }
+
+        /* the title: letters bounce in one after another, then keep a slow ripple going */
+        #splash h1 {
+            margin: 0;
+            font: 400 clamp(46px, 11vmin, 84px)/1 "Lilita One", "Varela Round", system-ui, sans-serif;
+            letter-spacing: .02em;
+            color: var(--text);
+            text-shadow: 0 4px 0 #06141a, 0 0 28px #2cc8b244;
+            -webkit-text-stroke: 3px #06141a;
+            paint-order: stroke fill;
+        }
+        #splash h1 span {
+            display: inline-block;
+            animation:
+                drop .6s cubic-bezier(.2, 1.6, .4, 1) calc(.25s + var(--i) * .06s) both,
+                ripple 2.8s ease-in-out calc(1.2s + var(--i) * .1s) infinite;
+        }
+        @keyframes drop { from { opacity: 0; transform: translateY(-36px) scale(.6); } }
+        @keyframes ripple { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(-7px); } }
+        #splash .tagline {
+            margin: -4px 0 6px;
+            color: var(--muted);
+            font-size: clamp(14px, 2.4vmin, 18px);
+            animation: rise .8s ease .9s both;
+        }
+        @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+
+        /* the loading bar, filled by the real download progress */
+        #splash .bar {
+            position: relative;
+            width: min(320px, 72vw);
+            height: 14px;
+            border-radius: 9px;
+            background: #06141a99;
+            box-shadow: inset 0 2px 4px #0008, 0 0 0 2px #ffffff1c;
+            overflow: hidden;
+            transition: opacity .35s ease, transform .35s ease;
+            animation: rise .8s ease 1.1s both;
+        }
+        #splash .bar i {
+            position: absolute;
+            inset: 0 auto 0 0;
+            width: calc(max(var(--p), .06) * 100%);
+            border-radius: 9px;
+            background: linear-gradient(var(--green-top) 0 55%, var(--green-bottom) 55%);
+            transition: width .35s ease;
+            overflow: hidden;
+        }
+        #splash .bar i::after {      /* a shine that keeps sweeping along it */
+            content: "";
+            position: absolute;
+            inset: 0;
+            width: 40%;
+            background: linear-gradient(90deg, transparent, #ffffff66, transparent);
+            animation: shine 1.4s ease-in-out infinite;
+        }
+        @keyframes shine { from { transform: translateX(-120%); } to { transform: translateX(320%); } }
+        #splash .status {
+            min-height: 1.4em;
+            margin: 0;
+            font-size: 14px;
+            color: var(--muted);
+            transition: opacity .35s ease;
+            animation: rise .8s ease 1.2s both;
+        }
+
+        /* only if a browser refuses to start by itself: the status asks for a click, and pulses */
+        #splash.ready .bar { opacity: .35; }
+        #splash.ready .status { color: var(--text); font-size: 18px; animation: nudge 1.2s ease-in-out infinite; }
+        @keyframes nudge { 50% { transform: scale(1.08); opacity: .7; } }
+
+        #splash.failed .logo, #splash.failed .bar { display: none; }
+        #splash.failed .status { opacity: 1; color: #ffb4b0; font-size: 18px; }
+
+        @media (prefers-reduced-motion: reduce) {
+            #splash *, #splash *::before, #splash *::after { animation: none !important; transition: none !important; }
+        }
+        </style>
+
+    <script>
+/*
+        if (navigator.serviceWorker)
+            navigator.serviceWorker.register("{{cookiecutter.cdn}}pygbag{{cookiecutter.version}}.js")
+        else
+            console.warn("Service workers not supported")
+*/
+    </script>
+
+    <script src="{{cookiecutter.cdn}}/browserfs.min.js"></script>
+
+</head>
+
+<body>
+
+    <div id="splash" role="status" aria-live="polite">
+        <div class="board"></div>
+        <div class="stack">
+    <svg class="logo" viewBox="0 0 120 120" aria-hidden="true">
+      <g class="apple"><circle cx="60" cy="63" r="14" fill="#9b1c24"/><circle cx="60" cy="60" r="14" fill="#e53838"/><ellipse cx="55" cy="54" rx="4.5" ry="3" fill="#ffb4b0" transform="rotate(-30 55 54)"/><path d="M60 47c1-5 4-8 8-9-1 5-4 8-8 9z" fill="#3fae4d"/></g>
+      <g class="orbit">
+        <g fill="none" stroke-linecap="round">
+          <path d="M60.00 104.00A44 44 0 0 1 37.34 97.72" stroke="#1c6e46" stroke-width="5.89"/>
+          <path d="M38.00 98.11A44 44 0 0 1 21.52 81.33" stroke="#20784a" stroke-width="6.78"/>
+          <path d="M21.89 82.00A44 44 0 0 1 16.01 59.23" stroke="#258350" stroke-width="7.67"/>
+          <path d="M16.00 60.00A44 44 0 0 1 22.28 37.34" stroke="#2a8f56" stroke-width="8.56"/>
+          <path d="M21.89 38.00A44 44 0 0 1 38.67 21.52" stroke="#309b5c" stroke-width="9.44"/>
+          <path d="M38.00 21.89A44 44 0 0 1 60.77 16.01" stroke="#37a862" stroke-width="10.33"/>
+          <path d="M60.00 16.00A44 44 0 0 1 82.66 22.28" stroke="#40b668" stroke-width="11.22"/>
+          <path d="M82.00 21.89A44 44 0 0 1 98.48 38.67" stroke="#4ac36e" stroke-width="12.11"/>
+          <path d="M98.11 38.00A44 44 0 0 1 103.99 60.77" stroke="#57cf76" stroke-width="13.00"/>
+        </g>
+        <g transform="translate(104 60)">
+          <path class="tongue" d="M0 9V19M0 19l-3 4M0 19l3 4" stroke="#e53838" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+          <circle r="12.5" fill="#57cf76"/>
+          <circle cx="-4.5" cy="-4" r="3.6" fill="#a8f0b0" opacity=".7"/>
+          <g class="eyes"><circle cx="-5" cy="4" r="4.4" fill="#fff"/><circle cx="5" cy="4" r="4.4" fill="#fff"/>
+          <circle cx="-5" cy="5.4" r="2.1" fill="#12202a"/><circle cx="5" cy="5.4" r="2.1" fill="#12202a"/></g>
+        </g>
+      </g>
+    </svg>
+            <h1 aria-label="Fake Snake"><span style="--i:0">F</span><span style="--i:1">a</span><span style="--i:2">k</span><span style="--i:3">e</span><span style="--i:4">&nbsp;</span><span style="--i:5">S</span><span style="--i:6">n</span><span style="--i:7">a</span><span style="--i:8">k</span><span style="--i:9">e</span></h1>
+            <p class="tagline">Steer, eat, grow. Don't bite yourself.</p>
+            <div class="bar" aria-hidden="true"><i></i></div>
+            <p class="status" id="splash_status">Getting things ready&hellip;</p>
+        </div>
+    </div>
+
+    <div id="transfer" align=center>
+<!--        <div class="spinner" id='spinner'></div> -->
+        <div class="emscripten" id="status">Downloading...</div>
+        <div class="emscripten">
+            <progress value="0" max="100" id="progress"></progress>
+        </div>
+    </div>
+
+
+
+    <canvas class="emscripten" id="canvas"
+width="1px"
+height="1px"
+    oncontextmenu="event.preventDefault()" tabindex=1>
+    </canvas>
+
+    <canvas class="emscripten" id="canvas3d"
+width="{{cookiecutter.width}}px"
+height="{{cookiecutter.height}}px"
+    oncontextmenu="event.preventDefault()" tabindex=1 hidden>
+    </canvas>
+
+    <div id="infobox">Loading, please wait ...</div>
+
+    <div id=html></div>
+
+    <div id=crt  class=bottomright >
+
+        <div id="system" hidden>
+            <div class="button-container">
+                <button id="aiostop" disabled>AIO ⏏︎</button>
+                <button id="aiopaused_true" disabled>AIO ■</button>
+                <button id="aiopaused_false" disabled>AIO ▶</button>
+                <button id="pygame_mixer_music_pause" disabled>Music ■</button>
+            </div>
+
+            <div class="button-container">
+                <div id=load_min>min</div>
+                <div id=load_avg>avg</div>
+                <div id=load_max>max</div>
+              <button id="load_rst" disabled>RESET</button>
+            </div>
+
+            <div id="level">(battery level unknown)</div>
+            <div id="stateBattery">(charging state unknown)</div>
+
+        </div>
+
+        <div id=box class="emscripten_border" hidden=true>
+
+            <div id="info" class="trinfo"></div>
+
+            <iframe id="iframe" class="framed" name="iframe"
+width="470px" height="90%"
+allowtransparency="true"
+style="z-index: 10;"
+style="background: #FFFFFF;"
+frameborder="1"
+                allowfullscreen="true"
+                webkitallowfullscreen="true"
+                msallowfullscreen="true"
+                mozallowfullscreen="true"
+                sandbox="allow-same-origin allow-top-navigation allow-scripts allow-pointer-lock"
+                allow="autoplay; fullscreen *; geolocation; microphone; camera; midi; monetization; xr-spatial-tracking; gamepad; gyroscope; accelerometer; xr; cross-origin-isolated"
+                src="{{cookiecutter.cdn}}empty.html"
+                scrolling="yes">
+            </iframe>
+        </div>
+
+    </div>
+
+
+    <div id="dlg" hidden>
+        <input type="file" id="dlg_multifile" multiple accept="image/*">
+        <label for="dlg_multifile">Select files</label>
+    </div>
+
+    <div id="pyconsole">
+        <div id="terminal" tabIndex=1 align="left"></div>
+    </div>
+
+    <script type="application/javascript">
+
+    globalThis.__canvas_resized = (self, ecw, ech) => {
+        console.warn("TODO: panda3d canvas monitor", self, ecw, ech)
+    }
+
+    async function custom_onload(debug_hidden) {
+        // this is called before anything python is loaded
+        // make your js customization here
+        console.log(__FILE__, "custom_onload")
+
+        pyconsole.hidden = debug_hidden
+        system.hidden = debug_hidden
+        transfer.hidden = debug_hidden
+        info.hidden = debug_hidden
+        box.hidden =  debug_hidden
+
+        show_infobox()
+    }
+
+    function custom_prerun(){
+        // no python main and no (MEMFS + VFS) yet.
+        console.log(__FILE__, "custom_prerun")
+
+    }
+
+    function custom_postrun(){
+        // python main and no VFS filesystem yet.
+        console.log(__FILE__, "custom_postrun")
+
+    }
+
+    function debug() {
+        // allow to gain access to dev tools from js console
+        // but only on desktop. difficult to reach when in iframe
+        python.config.debug = true
+        custom_onload(false)
+        Module.PyRun_SimpleString("shell.uptime()")
+        window_resize()
+    }
+
+    function info_inline(data){
+        document.getElementById("info").innerHTML = data
+    }
+
+    function info_online(url) {
+        // display info about current APK
+        fetch( url /*, options */)
+            .then((response) => response.text())
+            .then((html) => {
+                info_inline(html);
+        })
+        .catch((error) => {
+            console.warn(error);
+        });
+    }
+
+    function frame_online(url) {
+        window.frames["iframe"].location = url;
+    }
+
+    </script>
+
+
+    <script type="application/javascript">
+    // The loading screen. pygbag's own progress and status boxes are hidden; we read them and
+    // show the same thing our way. main.py calls hide_splash() when the first frame is on
+    // screen. splash_ready() is only called if the browser insists on a click first.
+    (function () {
+        const splash = document.getElementById("splash");
+        const status = document.getElementById("splash_status");
+        const progress = document.getElementById("progress");
+        const infobox = document.getElementById("infobox");
+        let ready = false;
+
+        function words() {
+            const text = (infobox && infobox.textContent || "").trim();
+            if (/^installing /i.test(text)) return "Installing " + text.slice(11) + "…";
+            const shown = (document.getElementById("status") || {}).textContent;
+            if (shown && !/^downloading/i.test(shown.trim()) && shown.trim()) return shown.trim();
+            return "Getting things ready…";
+        }
+        setInterval(function () {
+            if (ready || !splash.isConnected) return;
+            if (progress && progress.max > 0) {
+                splash.style.setProperty("--p", Math.min(1, progress.value / progress.max));
+            }
+            status.textContent = words();
+        }, 150);
+
+        window.splash_ready = function () {   // the browser wants a click or key before sound
+            ready = true;
+            splash.style.setProperty("--p", 1);
+            splash.classList.add("ready");
+            status.textContent = "Click or press a key to start";
+        };
+        window.hide_splash = function () {
+            splash.classList.add("done");
+            setTimeout(function () { splash.remove(); }, 800);
+        };
+        window.splash_error = function (message) {
+            ready = true;
+            splash.classList.add("failed");
+            status.textContent = message || "Something went wrong. Please reload the page.";
+        };
+    })();
+    </script>
+
+</body>
+</html>

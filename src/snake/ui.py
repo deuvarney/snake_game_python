@@ -215,12 +215,13 @@ def _measure(fonts: Fonts, panel: Panel, board: pygame.Rect):
 
     inner = max(
         c.PANEL_MIN_WIDTH - 2 * c.PANEL_PAD_X,
+        panel.min_width - 2 * c.PANEL_PAD_X,
         heading.get_width(),
         note.get_width() if note else 0,
         hints.get_width() if hints else 0,
     )
     width = inner + 2 * c.PANEL_PAD_X
-    row_width = c.PANEL_MIN_WIDTH - 2 * c.PANEL_PAD_X
+    row_width = inner
     rows_height = len(panel.rows) * c.ROW_HEIGHT + c.ROW_GAP * (len(panel.rows) - 1)
     height = c.PANEL_PAD_Y * 2 + heading.get_height() + c.SECTION_GAP + rows_height
     if note:
