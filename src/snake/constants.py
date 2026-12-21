@@ -32,6 +32,17 @@ MARK_SPACING = 0.9  # cells between the markings along the back
 SHADOW_OFFSET = (6, 9)  # pixels
 LIGHT = (-0.35, -0.45)  # which way the light comes from, as a fraction of a radius
 
+# Face, as fractions of HEAD_RADIUS unless in pixels
+EYE_FORWARD = 0.30  # how far forward of the head's centre the eyes sit
+EYE_SIDE = 0.54  # and how far out to each side
+EYE_RADIUS = 0.34
+PUPIL_RADIUS = 0.18
+PUPIL_TRAVEL = 0.14  # how far a pupil can move from the eye's centre
+MOUTH_FORWARD = 0.82
+TONGUE_LENGTH = 30  # pixels, fully out, measured from the head's edge
+TONGUE_WIDTH = 3.2
+FACE_MAX_DT_MS = 100  # a long pause between frames shouldn't jump the face's timers
+
 # Food
 FOOD_RADIUS = 17
 BOB_HEIGHT = 3  # pixels
@@ -67,6 +78,11 @@ HEAD_LAYERS = [
     (0.58, 0.70, (130, 228, 120)),
     (0.32, 0.95, (196, 250, 180)),
 ]
+EYE_WHITE: Colour = (248, 252, 246)
+EYE_OUTLINE: Colour = (16, 70, 36)
+PUPIL: Colour = (18, 22, 30)
+MOUTH: Colour = (70, 12, 26)
+TONGUE: Colour = (232, 44, 76)
 MARK_COLOUR: Colour = (22, 112, 48)
 MARK_LIGHT_COLOUR: Colour = (70, 168, 84)
 

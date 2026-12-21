@@ -103,3 +103,17 @@ def points_at(points: Sequence[Point], distances: Sequence[float]) -> list[Point
             target = next(wanted, None)
         walked += length
     return out
+
+
+def heading(path: Sequence[Point], fallback: Point, look_back: float = 0.45) -> Point:
+    """The unit vector the head points along, taken from the path just behind it.
+
+    Looking back a little way along the smoothed path makes the heading turn gradually
+    as the head goes round a corner. fallback is used if the path has no length.
+    """
+    behind = points_at(path, [look_back])
+    if not behind:  # the path is shorter than look_back; use its far end
+        behind = [path[-1]]
+    dx, dy = path[0][0] - behind[0][0], path[0][1] - behind[0][1]
+    length = math.hypot(dx, dy)
+    return (dx / length, dy / length) if length > 1e-9 else fallback

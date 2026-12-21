@@ -1,22 +1,30 @@
 """Drawing the board, the snake, the food and the text."""
 
 import math
+import random
 
 import pygame
 
 from snake import constants as c
+from snake.face import Face
 from snake.game import Game, Status
 from snake.layout import Rect
-from snake.motion import mark_distances, points_at, resample, smooth, snake_path
+from snake.motion import heading, mark_distances, points_at, resample, smooth, snake_path
 from snake.sprites import make_apple, make_blob_shadow, make_board
 
 Layers = list[tuple[float, float, c.Colour]]
 
 
 class Renderer:
-    def __init__(self, screen: pygame.Surface, rects: list[list[Rect]]):
+    def __init__(
+        self, screen: pygame.Surface, rects: list[list[Rect]], rng: random.Random | None = None
+    ):
         self.screen = screen
+        self.face = Face(rng)  # cosmetic randomness, kept apart from the game's
+        self._last_now_ms: int | None = None
+        self._last_score = 0
         self.rects = rects
+        self._dt_ms = 0
         self.centres_x = [left + w / 2 for left, _, w, _ in rects[0]]
         self.centres_y = [row[0][1] + row[0][3] / 2 for row in rects]
 
@@ -55,6 +63,9 @@ class Renderer:
         progress is how far through the current move the snake is, 0 to 1; now_ms is the
         time, for things that move on their own, like the food bobbing.
         """
+        dt = 0 if self._last_now_ms is None else now_ms - self._last_now_ms
+        self._last_now_ms = now_ms
+        self._dt_ms = min(max(dt, 0), c.FACE_MAX_DT_MS)
         self.screen.blit(self.board, (0, 0))
         self._draw_hud(game)
         if game.food is not None:
@@ -103,7 +114,9 @@ class Renderer:
         scale = c.SUPERSAMPLE
 
         # Work on just the part of the screen the snake covers, at a larger size.
-        pad = c.HEAD_RADIUS + max(c.SHADOW_OFFSET) + 6
+        pad = (
+            c.HEAD_RADIUS + max(max(c.SHADOW_OFFSET), c.TONGUE_LENGTH) + 6
+        )  # room for shadow and tongue
         xs, ys = [p[0] for p in body], [p[1] for p in body]
         area = pygame.Rect(
             int(min(xs)) - pad,
@@ -127,9 +140,136 @@ class Renderer:
 
         self._draw_discs(layer, list(reversed(body)), c.BODY_RADIUS, c.BODY_LAYERS, scale, origin)
         self._draw_marks(layer, path, origin)
-        self._draw_discs(layer, [body[0]], c.HEAD_RADIUS, c.HEAD_LAYERS, scale, origin)
+
+        # The face: which way the head points and where the food is from it.
+        fallback = tuple(float(v) for v in game.direction.value)
+        facing = heading(path, fallback)
+        to_food = None
+        if game.food is not None:
+            to_food = (game.food[0] + 0.5 - path[0][0], game.food[1] + 0.5 - path[0][1])
+        if game.score > self._last_score and game.running:
+            self.face.flick()  # a lick of the lips after eating
+        self._last_score = game.score
+        self.face.update(self._dt_ms, facing, to_food)
+
+        head = body[0]
+        self._draw_tongue(layer, head, facing, origin)
+        self._draw_discs(layer, [head], c.HEAD_RADIUS, c.HEAD_LAYERS, scale, origin)
+        self._draw_mouth(layer, head, facing, origin)
+        self._draw_eyes(layer, head, facing, origin)
 
         self.screen.blit(pygame.transform.smoothscale(layer, area.size), area.topleft)
+
+    @staticmethod
+    def _ellipse(layer, colour, centre, forward, semi_forward, semi_side, scale, origin, steps=24):
+        """Fill an ellipse whose long or short axis lies along `forward`."""
+        side = (-forward[1], forward[0])
+        points = []
+        for i in range(steps):
+            t = 2 * math.pi * i / steps
+            a, b = semi_forward * math.cos(t), semi_side * math.sin(t)
+            x = centre[0] + forward[0] * a + side[0] * b
+            y = centre[1] + forward[1] * a + side[1] * b
+            points.append(((x - origin[0]) * scale, (y - origin[1]) * scale))
+        pygame.draw.polygon(layer, colour, points)
+
+    def _draw_tongue(self, layer, head, facing, origin) -> None:
+        """A forked tongue that slips out from under the front of the head."""
+        out = self.face.tongue
+        if out <= 0.01:
+            return
+        scale = c.SUPERSAMPLE
+        side = (-facing[1], facing[0])
+        wiggle = math.sin(self.face.time_ms / 1000 * 38) * 2.0 * out
+        start = (
+            head[0] + facing[0] * c.HEAD_RADIUS * 0.5,
+            head[1] + facing[1] * c.HEAD_RADIUS * 0.5,
+        )
+        reach = c.HEAD_RADIUS * 0.5 + c.TONGUE_LENGTH * out
+        fork_base = (
+            head[0] + facing[0] * (c.HEAD_RADIUS * 0.5 + reach * 0.62) + side[0] * wiggle,
+            head[1] + facing[1] * (c.HEAD_RADIUS * 0.5 + reach * 0.62) + side[1] * wiggle,
+        )
+        spread = 5.0 * out
+        tips = [
+            (
+                head[0]
+                + facing[0] * (c.HEAD_RADIUS * 0.5 + reach)
+                + side[0] * (wiggle + sign * spread),
+                head[1]
+                + facing[1] * (c.HEAD_RADIUS * 0.5 + reach)
+                + side[1] * (wiggle + sign * spread),
+            )
+            for sign in (-1, 1)
+        ]
+
+        def px(p):
+            return ((p[0] - origin[0]) * scale, (p[1] - origin[1]) * scale)
+
+        width = max(1, round(c.TONGUE_WIDTH * scale))
+        pygame.draw.line(layer, c.TONGUE, px(start), px(fork_base), width)
+        for tip in tips:
+            pygame.draw.line(layer, c.TONGUE, px(fork_base), px(tip), max(1, width - scale))
+
+    def _draw_mouth(self, layer, head, facing, origin) -> None:
+        mouth = self.face.mouth
+        if mouth < 0.05:
+            return
+        r = c.HEAD_RADIUS
+        centre = (
+            head[0] + facing[0] * r * c.MOUTH_FORWARD,
+            head[1] + facing[1] * r * c.MOUTH_FORWARD,
+        )
+        self._ellipse(
+            layer,
+            c.MOUTH,
+            centre,
+            facing,
+            r * 0.30 * mouth,
+            r * (0.28 + 0.22 * mouth),
+            c.SUPERSAMPLE,
+            origin,
+        )
+
+    def _draw_eyes(self, layer, head, facing, origin) -> None:
+        scale = c.SUPERSAMPLE
+        r = c.HEAD_RADIUS
+        side = (-facing[1], facing[0])
+        eye_r = r * c.EYE_RADIUS
+        pupil_r = r * c.PUPIL_RADIUS * (1 + 0.25 * self.face.mouth)  # wider pupils near food
+        blink = self.face.blink
+        squash = 1 - 0.9 * blink  # an eye closes along the way the head points
+        look = self.face.look
+        for sign in (-1, 1):
+            centre = (
+                head[0] + facing[0] * r * c.EYE_FORWARD + side[0] * r * c.EYE_SIDE * sign,
+                head[1] + facing[1] * r * c.EYE_FORWARD + side[1] * r * c.EYE_SIDE * sign,
+            )
+            self._ellipse(
+                layer,
+                c.EYE_OUTLINE,
+                centre,
+                facing,
+                (eye_r + 1.5) * squash + 0.8 * blink,
+                eye_r + 1.5,
+                scale,
+                origin,
+            )
+            self._ellipse(layer, c.EYE_WHITE, centre, facing, eye_r * squash, eye_r, scale, origin)
+            if blink < 0.85:
+                travel = r * c.PUPIL_TRAVEL
+                pupil = (centre[0] + look[0] * travel, centre[1] + look[1] * travel)
+                self._ellipse(
+                    layer, c.PUPIL, pupil, facing, pupil_r * squash, pupil_r, scale, origin
+                )
+                glint = (
+                    pupil[0] + c.LIGHT[0] * pupil_r * 0.5,
+                    pupil[1] + c.LIGHT[1] * pupil_r * 0.5,
+                )
+                gx, gy = (glint[0] - origin[0]) * scale, (glint[1] - origin[1]) * scale
+                pygame.draw.circle(
+                    layer, c.EYE_WHITE, (gx, gy), max(1.0, pupil_r * 0.32 * scale * squash)
+                )
 
     def _draw_marks(self, layer, path, origin) -> None:
         """Dark spots along the spine. They are fixed to the body, so they ride along with it."""

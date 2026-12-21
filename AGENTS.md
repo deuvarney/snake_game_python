@@ -20,7 +20,8 @@ CI (`.github/workflows/test.yml`) runs `ruff check`, `ruff format --check` and `
 src/main.py            entry point only
 src/snake/game.py      rules: Grid, Game, Direction, Status. Must not import pygame.
 src/snake/layout.py    pixel rect of each cell (plain tuples). Must not import pygame.
-src/snake/motion.py    smooth movement between cells: path, corner rounding, resampling. No pygame.
+src/snake/motion.py    smooth movement between cells: path, corner rounding, resampling, heading. No pygame.
+src/snake/face.py      the face's timing and state: look, blink, mouth, tongue. No pygame.
 src/snake/sprites.py   surfaces drawn once at start: the board and the apple
 src/snake/render.py    drawing each frame
 src/snake/app.py       window, input handling, main loop, fixed-timestep clock
@@ -54,7 +55,8 @@ docs/ROADMAP.md        what is built and what is planned
 ## Drawing
 
 - The board and the apple are pre-rendered once in `sprites.py` (drawn at 4x, scaled down for smooth edges). Do not build surfaces or fonts per frame.
-- The snake is drawn per frame onto a transparent layer covering only its bounding box at 2x (`SUPERSAMPLE`), then scaled down and blitted. The layer holds the shadow, then the body as discs drawn layer by layer, each shifted toward the light (`BODY_LAYERS`), then the spine markings, then the head. Anything new on the snake (eyes, tongue) goes on this layer.
+- The snake is drawn per frame onto a transparent layer covering only its bounding box at 2x (`SUPERSAMPLE`), then scaled down and blitted. The layer holds the shadow, then the body as discs drawn layer by layer, each shifted toward the light (`BODY_LAYERS`), then the spine markings, then the head. Anything new on the snake goes on this layer. The layer is padded to leave room for the shadow and tongue; if you add something that reaches further, widen `pad` in `_draw_snake` or it will be clipped.
 - The spine markings sit at fixed distances behind the head (`motion.mark_distances`). The snake moves along its own path, so a marking fixed to its body stays the same distance behind the head and rides along with it. Measuring from anything that grows with time (distance travelled, say) pins the markings to the board instead, so the snake slides under them.
 - Light comes from the top left (`LIGHT`), for the snake, the apple and the shadows alike.
 - Checking a visual change: render frames offscreen (dummy driver, `pygame.image.save`) and look at them.
+- The face (`face.py`) is cosmetic: it has its own `random.Random` and never touches the game's. The renderer updates it each frame with the time since the last frame (capped at `FACE_MAX_DT_MS`), which way the head points (`motion.heading`, taken from the smoothed path so it turns gradually) and the vector to the food. Eyes follow the food, the mouth opens when food is close and ahead, the tongue flicks every few seconds (sooner near food, and after eating).

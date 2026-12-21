@@ -4,7 +4,7 @@ import math
 
 import pytest
 
-from snake.motion import mark_distances, points_at, resample, smooth, snake_path
+from snake.motion import heading, mark_distances, points_at, resample, smooth, snake_path
 
 
 def length(points):
@@ -128,3 +128,30 @@ def test_points_at_follow_the_path_round_a_corner():
 
 def test_points_at_ignores_distances_beyond_the_end():
     assert points_at([(0.0, 0.0), (1.0, 0.0)], [0.5, 3.0]) == [(0.5, 0.0)]
+
+
+# --- which way the head points -------------------------------------------------------------
+
+
+def test_heading_of_a_straight_snake():
+    assert heading([(5.0, 2.0), (4.0, 2.0), (3.0, 2.0)], (0.0, 0.0)) == pytest.approx((1.0, 0.0))
+    assert heading([(5.0, 2.0), (5.0, 3.0), (5.0, 4.0)], (0.0, 0.0)) == pytest.approx((0.0, -1.0))
+
+
+def test_heading_turns_gradually_round_a_corner():
+    # Head first: just up from a corner, the path before it running along to the right.
+    def at(head_y):
+        return heading(smooth([(2.0, head_y), (2.0, 2.0), (3.0, 2.0), (4.0, 2.0)]), (0.0, 0.0))
+
+    just_past = at(1.9)
+    assert just_past[0] < -0.2 and just_past[1] < -0.2  # still part-way round, pointing up and left
+    assert math.hypot(*just_past) == pytest.approx(1.0)
+    assert at(0.0) == pytest.approx((0.0, -1.0))  # well clear of the corner: straight up
+
+
+def test_heading_of_a_single_point_is_the_fallback():
+    assert heading([(3.5, 3.5)], (0.0, -1.0)) == (0.0, -1.0)
+
+
+def test_heading_of_a_path_shorter_than_the_look_back_uses_its_end():
+    assert heading([(3.6, 2.5), (3.5, 2.5)], (0.0, 0.0)) == pytest.approx((1.0, 0.0))
