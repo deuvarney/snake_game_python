@@ -257,3 +257,161 @@ def test_the_new_apple_grows_in_after_eating(renderer, game):
     renderer.draw(game, 1.0, 0)
     full = red_around(renderer, (10, 6))
     assert 0 <= small < full
+
+
+# --- effects, pause and the messages -----------------------------------------------------------
+
+
+def run_frames(renderer, game, count, progress=1.0, dt=16, start=0):
+    now = start
+    for _ in range(count):
+        now += dt
+        renderer.draw(game, progress, now)
+    return now
+
+
+def test_eating_bursts_the_apple_into_bits_as_the_head_arrives(renderer, game):
+    game.snake = [(7, 4), (6, 4)]
+    game.previous_snake = [(6, 4), (5, 4)]
+    game.meals = [0]
+    game.last_eaten = (7, 4)
+    game.score = 1
+    game.food = (10, 6)
+    renderer.draw(game, 0.1, 0)
+    renderer.draw(game, 0.5, 16)
+    assert renderer.particles.items == []  # not yet
+    renderer.draw(game, 0.85, 32)
+    assert len(renderer.particles.items) == c.EAT_PARTICLES
+    cx, cy = renderer._cell_centre((7, 4))
+    assert all(abs(p.x - cx) < 20 and abs(p.y - cy) < 20 for p in renderer.particles.items)
+
+
+def test_the_burst_happens_once_per_apple(renderer, game):
+    game.snake = [(7, 4), (6, 4)]
+    game.previous_snake = [(6, 4), (5, 4)]
+    game.last_eaten = (7, 4)
+    game.score = 1
+    game.food = (10, 6)
+    run_frames(renderer, game, 6, progress=0.9)
+    first = renderer.particles.items[:]
+    renderer.particles.clear()
+    run_frames(renderer, game, 3, progress=0.95, start=200)
+    assert not renderer.particles.items  # nothing new: the same apple isn't burst again
+    assert first
+
+
+def test_losing_flashes_shakes_and_throws_bits(renderer, game):
+    game.status = Status.LOST
+    renderer.draw(game, 1.0, 0)
+    renderer.draw(game, 1.0, 16)
+    assert renderer.particles.items
+    assert renderer._shake_offset() != (0, 0)
+    run_frames(renderer, game, 40)
+    assert renderer._shake_offset() == (0, 0)
+
+
+def snake_pixels(renderer, game):
+    """How many sampled pixels in the snake's row (row 4) look like snake."""
+    _, cy = centre(renderer, (6, 4))
+    return sum(
+        1
+        for x in range(0, c.SCREEN_WIDTH, 3)
+        for y in range(cy - 30, cy + 30, 3)
+        if is_snake(renderer.screen.get_at((x, y)))
+    )
+
+
+def test_the_snake_falls_away_after_dying_until_it_is_gone(renderer, game):
+    game.food = (0, 0)
+    long_straight_snake(game)
+    game.status = Status.LOST
+    now = run_frames(renderer, game, 12)  # the white flash is over, the body not yet falling
+    start = snake_pixels(renderer, game)
+    assert start > 100
+    now = run_frames(renderer, game, 30, start=now)  # part-way through falling away
+    middle = snake_pixels(renderer, game)
+    assert 0 < middle < start
+    run_frames(renderer, game, 60, start=now)
+    assert snake_pixels(renderer, game) == 0
+
+
+def test_a_dead_snake_has_crosses_for_eyes(renderer, game):
+    game.food = (0, 0)
+    game.status = Status.LOST
+    run_frames(renderer, game, 12)  # past the flash
+    hx, hy = centre(renderer, (6, 4))
+    dark = [
+        renderer.screen.get_at((x, y))
+        for x in range(hx - 8, hx + 24)
+        for y in range(hy - 24, hy + 24)
+        if renderer.screen.get_at((x, y)).r < 40 and renderer.screen.get_at((x, y)).g < 40
+    ]
+    assert dark  # the strokes of the crosses
+
+
+def message_panel_visible(renderer):
+    x = c.BOARD_ORIGIN[0] + c.BOARD_WIDTH // 2
+    y = c.BOARD_ORIGIN[1] + int(c.BOARD_HEIGHT * c.MESSAGE_HEIGHT)
+    return renderer.screen.get_at((x - 150, y - 55)).r < 25  # the dark panel's top padding
+
+
+def test_the_game_over_panel_waits_for_the_death_animation(renderer, game):
+    game.food = (0, 0)
+    game.status = Status.LOST
+    run_frames(renderer, game, 5)
+    assert not message_panel_visible(renderer)
+    run_frames(renderer, game, 60, start=80)
+    assert message_panel_visible(renderer)
+
+
+def test_the_title_panel_shows_before_the_game(renderer, game):
+    game.status = Status.READY
+    run_frames(renderer, game, 1)
+    assert message_panel_visible(renderer)
+
+
+def test_pausing_darkens_the_board_and_shows_a_panel(renderer, game):
+    game.food = (0, 0)
+    run_frames(renderer, game, 1)
+    probe = (c.BOARD_ORIGIN[0] + 10, c.BOARD_ORIGIN[1] + c.BOARD_HEIGHT - 20)
+    lit = renderer.screen.get_at(probe)
+    game.pause()
+    run_frames(renderer, game, 1, start=16)
+    dimmed = renderer.screen.get_at(probe)
+    assert dimmed.g < lit.g - 30
+    assert message_panel_visible(renderer)
+
+
+def test_pausing_does_not_clear_effects_and_resuming_does_not_restart_them(renderer, game):
+    run_frames(renderer, game, 1)
+    renderer.particles.burst(300, 300, [(255, 0, 0)], 5, life_ms=(5000, 5000))
+    game.pause()
+    run_frames(renderer, game, 1, start=16)
+    game.resume()
+    run_frames(renderer, game, 1, start=32)
+    assert len(renderer.particles.items) == 5
+
+
+def test_a_new_game_clears_the_death_animation(renderer, game):
+    game.food = (0, 0)
+    game.status = Status.LOST
+    run_frames(renderer, game, 100)
+    game.start()
+    game.food = (0, 0)
+    run_frames(renderer, game, 2, start=2000)
+    assert renderer._death_ms is None
+    assert snake_pixels(renderer, game) > 20
+
+
+def test_winning_throws_confetti(renderer, game):
+    game.status = Status.WON
+    run_frames(renderer, game, 2)
+    assert len(renderer.particles.items) >= c.WIN_PARTICLES - 5
+
+
+def test_sound_off_is_shown_while_muted(renderer, game):
+    game.food = (0, 0)
+    renderer.draw(game, 1.0, 0, muted=False)
+    plain = pygame.image.tobytes(renderer.screen, "RGB")
+    renderer.draw(game, 1.0, 0, muted=True)
+    assert pygame.image.tobytes(renderer.screen, "RGB") != plain

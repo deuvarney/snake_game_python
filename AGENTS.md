@@ -22,6 +22,9 @@ src/snake/game.py      rules: Grid, Game, Direction, Status. Must not import pyg
 src/snake/layout.py    pixel rect of each cell (plain tuples). Must not import pygame.
 src/snake/motion.py    smooth movement between cells: path, corner rounding, resampling, heading, the swelling of a meal. No pygame.
 src/snake/face.py      the face's timing and state: look, blink, mouth, tongue. No pygame.
+src/snake/particles.py flying specks for effects (position, velocity, life). No pygame.
+src/snake/synth.py     the sound effects, made from maths (no audio files). No pygame.
+src/snake/audio.py     plays the synth sounds through the pygame mixer; silent if there is no device
 src/snake/sprites.py   surfaces drawn once at start: the board and the apple
 src/snake/render.py    drawing each frame
 src/snake/app.py       window, input handling, main loop, fixed-timestep clock
@@ -38,7 +41,7 @@ docs/ROADMAP.md        what is built and what is planned
 - `Game` keeps `previous_snake` and `grew` from the last move so the renderer can slide between the two states (`motion.snake_path`). Anything new that changes the snake must keep these right.
 - Motion and animation maths goes in pure modules with unit tests; `render.py` only draws what they return.
 - The fixed-timestep loop avoids `pygame.time.set_timer`, which pygbag lacks, so it suits a future web build.
-- A test checks that `snake.game`, `snake.layout`, `snake.motion` and `snake.face` import without pygame. Keep it that way.
+- A test checks that `snake.game`, `snake.layout`, `snake.motion`, `snake.face`, `snake.particles` and `snake.synth` import without pygame. Keep it that way.
 
 ## Conventions
 
@@ -57,3 +60,12 @@ docs/ROADMAP.md        what is built and what is planned
 - The face (`face.py`) is cosmetic: it has its own `random.Random` and never touches the game's. The renderer updates it each frame with the time since the last frame (capped at `FACE_MAX_DT_MS`), which way the head points (`motion.heading`, taken from the smoothed path so it turns gradually) and the vector to the food. Eyes follow the food, the mouth opens when food is close and ahead, the tongue flicks every few seconds (sooner near food, and after eating).
 - **Digestion is a rule, not just an animation.** Eating scores a point and puts a meal at the head (`Game.meals`, the index of the cell each is in). Each move shifts every meal one cell down the body; when one reaches the tail the tail stays put that move and the snake grows by one. So length lags eating by about the snake's length in moves. Consequences: while a meal is in the tail's cell, entering the tail's cell is a collision; the game is won when snake length plus meals equals the number of cells (the snake will fill the board once digested); `Game.grew` means "the tail stayed", not "food was eaten", and `Game.last_eaten` is the food just eaten.
 - The renderer puts a meal in cell `i` at distance `progress + i - 1` from the head (`motion.bulge_scales` makes the body wider there). The cells shift back one as the meal's index goes up one, so on the board the swelling stays where the food was eaten while the body glides through it; that is how this mechanic looks in every snake game. The eaten apple shrinks away while the head arrives and the new one grows in.
+
+## Effects, sound and pausing
+
+- `Game.take_events()` hands over what happened during moves (`Event.TURNED`, `ATE`, `DIED`, `WON`). The app turns them into sounds; the renderer works out its own effects from the game's state (status changes, score going up, `last_eaten`). The rules never know about either.
+- `Status.PAUSED` exists: `Game.step()` and `steer()` do nothing while paused. A paused snake must stay where it is on screen, so `App.progress` keeps the elapsed fraction while paused rather than jumping to 1. Enter only starts a game from the title, lost or won states, never from a paused one.
+- The renderer draws to an offscreen canvas (`Renderer.screen`) and then blits it to the window (`Renderer.target`) with a shake offset. Tests and anything that looks at pixels read `Renderer.screen`.
+- Effects are driven by `_track_effects` once per frame: eating queues a burst that fires as the head arrives (`BURST_AT_PROGRESS`); dying starts the death animation (white flash, shake, bits, then the body falls away from the tail, X eyes) and delays the game-over panel; winning throws confetti; a new game clears them all. Pausing and resuming must not clear or restart anything.
+- Sounds are synthesised in `synth.py` and played from memory, so there is nothing to bundle or license. `Audio` re-initialises the mixer to the synth's format (22.05 kHz, mono) and catches `pygame.error`, so a machine without a sound device plays silently. Add a sound by adding it to `make_sounds` and mapping an event to it in `audio.EVENT_SOUNDS`.
+- The window pauses itself when it loses focus.

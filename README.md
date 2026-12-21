@@ -15,6 +15,8 @@ uv run python src/main.py
 ## Controls
 
 - **Enter**: start a new game (from the title screen or after winning or losing)
+- **P** or **Esc**: pause and resume (the game also pauses when you switch away from the window)
+- **M**: mute and unmute the sound
 - **Arrow keys**: steer. The turn happens on the snake's next move; up to two quick turns are remembered.
 
 ## Rules

@@ -45,6 +45,19 @@ TONGUE_LENGTH = 30  # pixels, fully out, measured from the head's edge
 TONGUE_WIDTH = 3.2
 FACE_MAX_DT_MS = 100  # a long pause between frames shouldn't jump the face's timers
 
+# Effects
+BURST_AT_PROGRESS = 0.8  # the eaten apple bursts as the head gets this far into the move after
+EAT_PARTICLES = 16
+WIN_PARTICLES = 48
+DEATH_PARTICLES = 20
+DEATH_FLASH_MS = 160  # the snake flashes white
+DEATH_SHAKE_PX = 9
+DEATH_SHAKE_MS = 450
+DEATH_DELAY_MS = 220  # before the body starts to fall away, from the tail
+DEATH_FADE_MS = 800
+PANEL_DELAY_MS = 700  # the game-over panel waits for most of the death animation
+PAUSE_DIM = 90  # how dark the board goes when paused, out of 255
+
 # Food
 FOOD_RADIUS = 17
 BOB_HEIGHT = 3  # pixels
@@ -91,7 +104,20 @@ MARK_LIGHT_COLOUR: Colour = (70, 168, 84)
 # Where the message panel sits, as a fraction down the board: clear of the snake's start
 MESSAGE_HEIGHT = 0.2
 
+# Particle colours
+APPLE_BITS: list = [(214, 52, 48), (176, 30, 36), (238, 96, 80), (255, 170, 150), (70, 170, 70)]
+SNAKE_BITS: list = [(36, 150, 60), (64, 188, 82), (108, 216, 112), (176, 244, 170)]
+CONFETTI: list = [
+    (255, 210, 60),
+    (255, 110, 110),
+    (120, 255, 140),
+    (110, 190, 255),
+    (255, 255, 255),
+]
+HINT_TEXT: Colour = (170, 220, 214)
+
 # Fonts: size
 HUD_FONT_SIZE = 32
 PROMPT_FONT_SIZE = 32
 RESULT_FONT_SIZE = 64
+HINT_FONT_SIZE = 24

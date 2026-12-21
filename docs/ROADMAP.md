@@ -46,11 +46,20 @@ Size is a rough effort: small (an hour), medium (an afternoon), large (days).
 - The body visibly swells where a meal is, fading in from the head and out at the tail
 - The eaten apple shrinks away as the head arrives and the new one grows in
 
+### Animation step 5: game feel (branch `feature/game-feel`)
+
+- The eaten apple bursts into bits as the head arrives
+- Dying: the snake flashes white, the screen shakes, it gets X eyes, then falls away from the tail leaving puffs; the game-over panel waits for most of that. Winning throws confetti
+- Sound effects for eating, turning, dying, winning and pausing, synthesised in code, so nothing to bundle or license; silent if there is no sound device. `M` mutes
+- Pause with `P` or `Esc`, and automatically when the window loses focus; a paused snake freezes in place
+- A title panel with the game's name and the controls
+- A small cosmetic `Particles` system and the `Event` list that drives sound
+
 ## Animation and look (planned, in this order)
 
 Each step is its own pull request. They build on `motion.py` and the `progress` value.
 
-5. **Game feel.** Medium. Particles when food is eaten, a death animation (flash, shake, body fading segment by segment), sound effects (OGG) and music, pause on Esc or P, a title screen.
+5. **Music.** Small to medium. There is no music yet. It would be synthesised or composed in code too (a short looping tune on a few voices), with its own mute. Left out of step 5 because a tune that is pleasant to hear for ten minutes is a design job, and I cannot listen to it.
 6. **Isometric camera (optional).** Large. A `to_screen(x, y, z)` projection with a diamond board and depth-sorted drawing. The rules do not care about the camera. Only if the shaded top-down look is not enough; real 3D (OpenGL or an engine) would be a rewrite of the rendering and would make a web build much harder.
 
 ## Planned: process

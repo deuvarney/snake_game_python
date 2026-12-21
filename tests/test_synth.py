@@ -1,0 +1,83 @@
+import random
+
+import pytest
+
+from snake import synth
+
+
+def crossings(samples):
+    return sum(1 for a, b in zip(samples, samples[1:], strict=False) if a < 0 <= b)
+
+
+def test_a_tone_is_the_right_length_and_never_clips():
+    s = synth.tone(440, 100)
+    assert len(s) == round(synth.RATE * 0.1)
+    assert max(abs(v) for v in s) <= 32767
+
+
+def test_a_tone_has_the_right_pitch():
+    s = synth.tone(440, 1000, decay=0)
+    assert crossings(s) == pytest.approx(440, abs=3)
+
+
+def test_a_tone_fades_out():
+    s = synth.tone(440, 200, decay=5)
+    first, last = s[: len(s) // 4], s[-len(s) // 4 :]
+    assert max(map(abs, last)) < max(map(abs, first)) * 0.25
+
+
+def test_a_tone_starts_without_a_click():
+    s = synth.tone(440, 100)
+    assert abs(s[0]) < 100
+
+
+def test_a_glide_changes_the_pitch():
+    s = synth.tone(800, 1000, decay=0, glide_to=200)
+    half = len(s) // 2
+    assert crossings(s[:half]) > crossings(s[half:]) * 1.6
+
+
+def test_every_wave_shape_works():
+    for shape in ("sine", "square", "saw"):
+        s = synth.tone(300, 50, shape=shape)
+        assert max(abs(v) for v in s) > 1000
+
+
+def test_noise_is_reproducible_and_dies_away():
+    a = synth.noise(100, random.Random(1))
+    assert a == synth.noise(100, random.Random(1))
+    assert a != synth.noise(100, random.Random(2))
+    assert max(map(abs, a[-200:])) < max(map(abs, a[:200])) * 0.2
+
+
+def test_mix_adds_and_is_as_long_as_the_longest_and_clamps():
+    out = synth.mix([1, 2, 3], [10, 20])
+    assert out == [11, 22, 3]
+    assert synth.mix([30000], [30000]) == [32767]
+
+
+def test_join_runs_one_after_another():
+    assert synth.join([1, 2], [3]) == [1, 2, 3]
+
+
+def test_silence_is_quiet_and_the_right_length():
+    s = synth.silence(10)
+    assert len(s) == round(synth.RATE * 0.01) and set(s) == {0}
+
+
+def test_to_bytes_is_two_bytes_a_sample():
+    assert len(synth.to_bytes([0, 1, -1])) == 6
+
+
+def test_every_game_sound_exists_is_audible_and_not_too_long():
+    sounds = synth.make_sounds(random.Random(0))
+    assert set(sounds) == {"eat", "turn", "die", "win", "pause"}
+    for name, (samples, volume) in sounds.items():
+        assert 0 < volume <= 1, name
+        assert max(abs(v) for v in samples) > 1000, name
+        assert max(abs(v) for v in samples) <= 32767, name
+        assert len(samples) / synth.RATE < 1.5, name
+
+
+def test_sounds_are_the_same_every_time():
+    assert synth.make_sounds(random.Random(0)) == synth.make_sounds(random.Random(0))

@@ -13,6 +13,7 @@ from snake.motion import (
     resample,
     smooth,
     snake_path,
+    trim_path,
 )
 
 
@@ -209,3 +210,26 @@ def test_overlapping_meals_do_not_add_up():
     two = bulge_scales([4.0], [4.0, 4.2], 8.0)
     assert max(two) <= 1.38 + 1e-9
     assert two[0] >= one[0]
+
+
+# --- trimming the path (the snake fading away) -------------------------------------------
+
+
+def test_trim_keeps_the_start_and_cuts_at_the_given_length():
+    out = trim_path([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0)], 3.0)
+    assert out == [(0.0, 0.0), (2.0, 0.0), (2.0, 1.0)]
+    assert length(out) == pytest.approx(3.0)
+
+
+def test_trim_within_the_first_segment():
+    assert trim_path([(0.0, 0.0), (4.0, 0.0)], 1.0) == [(0.0, 0.0), (1.0, 0.0)]
+
+
+def test_trim_longer_than_the_path_changes_nothing():
+    path = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)]
+    assert trim_path(path, 5.0) == path
+
+
+def test_trim_to_nothing_leaves_just_the_head():
+    out = trim_path([(0.0, 0.0), (1.0, 0.0)], 0.0)
+    assert out[0] == (0.0, 0.0) and length(out) == 0
