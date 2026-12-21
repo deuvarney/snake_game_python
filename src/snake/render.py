@@ -9,7 +9,16 @@ from snake import constants as c
 from snake.face import Face
 from snake.game import Game, Status
 from snake.layout import Rect
-from snake.motion import heading, mark_distances, points_at, resample, smooth, snake_path
+from snake.motion import (
+    arc_lengths,
+    bulge_scales,
+    heading,
+    mark_distances,
+    points_at,
+    resample,
+    smooth,
+    snake_path,
+)
 from snake.sprites import make_apple, make_blob_shadow, make_board
 
 Layers = list[tuple[float, float, c.Colour]]
@@ -68,8 +77,7 @@ class Renderer:
         self._dt_ms = min(max(dt, 0), c.FACE_MAX_DT_MS)
         self.screen.blit(self.board, (0, 0))
         self._draw_hud(game)
-        if game.food is not None:
-            self._draw_food(game.food, now_ms)
+        self._draw_food(game, progress, now_ms)
         self._draw_snake(game, progress)
         self._draw_message(game)
         pygame.display.update()
@@ -88,23 +96,50 @@ class Renderer:
             self.hud_font, f"Score  {game.score}", c.WHITE, (c.SCREEN_WIDTH // 2, c.HUD_HEIGHT // 2)
         )
 
-    def _draw_food(self, position: tuple[int, int], now_ms: int) -> None:
-        cx, cy = self._cell_centre(position)
+    def _blit_sprite(
+        self, sprite: pygame.Surface, centre: tuple[float, float], scale: float
+    ) -> None:
+        if scale < 0.999:
+            w, h = sprite.get_size()
+            sprite = pygame.transform.smoothscale(
+                sprite, (max(2, round(w * scale)), max(2, round(h * scale)))
+            )
+        self.screen.blit(sprite, sprite.get_rect(center=centre))
+
+    def _draw_food(self, game: Game, progress: float, now_ms: int) -> None:
+        """The food, bobbing. Just after eating, the eaten one shrinks away as the head
+        arrives and the new one grows in."""
         wave = math.sin(now_ms / 1000 * c.BOB_SPEED * 2 * math.pi)
         lift = (wave + 1) / 2 * c.BOB_HEIGHT * 2  # 0 at the bottom of the bob, up to 2 * BOB_HEIGHT
-        shadow = self.apple_shadow
-        self.screen.blit(shadow, shadow.get_rect(center=(cx + 3, cy + c.FOOD_RADIUS * 0.8)))
-        self.screen.blit(self.apple, self.apple.get_rect(center=(cx, cy - lift)))
+        just_ate = game.last_eaten is not None and game.running
 
-    def _draw_discs(self, layer, points, radius, layers: Layers, scale: int, origin) -> None:
-        """Draw a shaded tube: for each layer, a disc at every point, shifted toward the light."""
+        if just_ate and progress < 1:
+            cx, cy = self._cell_centre(game.last_eaten)
+            shrink = (1 - progress) ** 1.5
+            self._blit_sprite(self.apple_shadow, (cx + 3, cy + c.FOOD_RADIUS * 0.8), shrink)
+            self._blit_sprite(self.apple, (cx, cy - lift * shrink), shrink)
+
+        if game.food is not None:
+            cx, cy = self._cell_centre(game.food)
+            grow = min(1.0, progress * 2.5) if just_ate else 1.0
+            self._blit_sprite(self.apple_shadow, (cx + 3, cy + c.FOOD_RADIUS * 0.8), grow)
+            self._blit_sprite(self.apple, (cx, cy - lift), grow)
+
+    def _draw_discs(
+        self, layer, points, radius, layers: Layers, scale: int, origin, widths=None
+    ) -> None:
+        """Draw a shaded tube: for each layer, a disc at every point, shifted toward the light.
+
+        widths, if given, multiplies the radius at each point (for the swelling of a meal).
+        """
         lx, ly = c.LIGHT
         ox, oy = origin
+        widths = widths or [1.0] * len(points)
         for fraction, shift, colour in layers:
-            dx = lx * radius * shift * 0.55
-            dy = ly * radius * shift * 0.55
-            r = radius * fraction * scale
-            for x, y in points:
+            for (x, y), w in zip(points, widths, strict=True):
+                dx = lx * radius * w * shift * 0.55
+                dy = ly * radius * w * shift * 0.55
+                r = radius * w * fraction * scale
                 pygame.draw.circle(layer, colour, ((x - ox + dx) * scale, (y - oy + dy) * scale), r)
 
     def _draw_snake(self, game: Game, progress: float) -> None:
@@ -128,17 +163,28 @@ class Renderer:
         layer.fill((0, 0, 0, 0))
         origin = area.topleft
 
+        # Meals swell the body where they are. A meal in cell i is at distance
+        # progress + i - 1 from the head: it moves with the body, and the head arrives
+        # in a new cell as progress reaches 1.
+        distances = arc_lengths(cells)
+        meals = [progress + i - 1 for i in game.meals]
+        widths = bulge_scales(distances, meals, distances[-1], c.BULGE_SIZE, c.BULGE_WIDTH)
+
         # Shadow, softest edge first; it is opaque-on-replace so overlaps don't darken.
         sx, sy = c.SHADOW_OFFSET
-        shadow_points = [(x + sx, y + sy) for x, y in body]
         for grow, alpha in ((5, 26), (3, 36), (1, 46)):
-            r = (c.BODY_RADIUS + grow) * scale
-            for x, y in reversed(shadow_points):
+            for (x, y), w in reversed(list(zip(body, widths, strict=True))):
+                r = (c.BODY_RADIUS * w + grow) * scale
                 pygame.draw.circle(
-                    layer, (0, 30, 30, alpha), ((x - origin[0]) * scale, (y - origin[1]) * scale), r
+                    layer,
+                    (0, 30, 30, alpha),
+                    ((x + sx - origin[0]) * scale, (y + sy - origin[1]) * scale),
+                    r,
                 )
 
-        self._draw_discs(layer, list(reversed(body)), c.BODY_RADIUS, c.BODY_LAYERS, scale, origin)
+        self._draw_discs(
+            layer, body[::-1], c.BODY_RADIUS, c.BODY_LAYERS, scale, origin, widths[::-1]
+        )
         self._draw_marks(layer, path, origin)
 
         # The face: which way the head points and where the food is from it.

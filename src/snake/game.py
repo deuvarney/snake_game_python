@@ -55,10 +55,16 @@ class Game:
     def reset(self) -> None:
         """Back to a fresh board, waiting to start."""
         self.snake: list[Position] = [self.start_position]  # head first
-        # The snake as it was before the last move, and whether that move grew it. The
-        # renderer slides between the two. After a reset they are the same.
+        # The snake as it was before the last move, and whether that move left the tail where
+        # it was (so the snake grew). The renderer slides between the two. After a reset they
+        # are the same.
         self.previous_snake: list[Position] = list(self.snake)
         self.grew = False
+        # Food that has been eaten and is working its way down the body, as the index of the
+        # cell each is in (0 is the head). The snake grows when one reaches the tail.
+        self.meals: list[int] = []
+        # The food eaten on the last move, so the renderer can show it being swallowed.
+        self.last_eaten: Position | None = None
         self.direction = Direction.RIGHT
         self.turns: deque[Direction] = deque()  # turns waiting for the next move
         self.score = 0
@@ -104,25 +110,35 @@ class Game:
         x, y = self.head
         target = (x + dx, y + dy)
 
-        # The tail cell is free to enter: the tail moves on unless the snake is eating,
-        # and food is never on the snake.
-        if not self.grid.contains(target) or target in self.snake[:-1]:
+        # The tail moves on each step unless a meal is in its cell, in which case the snake
+        # grows and the tail stays put. A cell the tail is leaving is safe to enter.
+        tail_stays = (len(self.snake) - 1) in self.meals
+        blocked = self.snake if tail_stays else self.snake[:-1]
+        if not self.grid.contains(target) or target in blocked:
             self.status = Status.LOST
             return
 
         self.previous_snake = list(self.snake)
         self.snake.insert(0, target)
-        self.grew = target == self.food
-        if not self.grew:
+        self.meals = [i + 1 for i in self.meals]  # every meal is one cell further down
+        self.grew = tail_stays
+        if tail_stays:
+            self.meals.remove(len(self.snake) - 1)  # the one in the tail's cell has been digested
+        else:
             self.snake.pop()
+
+        self.last_eaten = None
+        if target != self.food:
             return
 
         self.score += 1
-        free = self._free_cells()
-        if free:
-            self.food = self.rng.choice(free)
-        else:
+        self.last_eaten = target
+        self.meals.insert(0, 0)
+        # The snake will fill every cell once this meal has been digested, so that is a win.
+        if len(self.snake) + len(self.meals) >= self.grid.columns * self.grid.rows:
             self.status = Status.WON
+        else:
+            self.food = self.rng.choice(self._free_cells())
 
     def _free_cells(self) -> list[Position]:
         taken = set(self.snake)

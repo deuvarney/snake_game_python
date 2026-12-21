@@ -35,6 +35,7 @@ def long_straight_snake(game):
     game.snake = [(9, 4), (8, 4), (7, 4), (6, 4), (5, 4), (4, 4)]
     game.previous_snake = [(8, 4), (7, 4), (6, 4), (5, 4), (4, 4), (3, 4)]
     game.food = (0, 0)
+    game.last_eaten = None
 
 
 def centre(renderer, position):
@@ -184,3 +185,75 @@ def test_the_eyes_follow_the_food_on_screen(renderer, game):
     for now in range(0, 800, 16):
         renderer.draw(game, 1.0, now)
     assert renderer.face.look[1] < -0.9
+
+
+# --- digestion -----------------------------------------------------------------------------
+
+
+def test_the_body_swells_where_a_meal_is(renderer, game):
+    long_straight_snake(game)
+    # A meal two cells back from the head is in cell (7, 4); look just past the normal body edge.
+    x, y = centre(renderer, (7, 4))
+    probe = (x, y - c.BODY_RADIUS - 3)
+
+    game.meals = []
+    renderer.draw(game, 1.0, 0)
+    assert not is_snake(renderer.screen.get_at(probe))
+
+    game.meals = [2]
+    renderer.draw(game, 1.0, 0)
+    assert is_snake(renderer.screen.get_at(probe))
+
+
+def test_the_swelling_stays_on_its_cell_while_the_body_glides_through_it(renderer, game):
+    # A meal moves one cell down the body each move, while the snake moves one cell along the
+    # board: so on the board it stays where the food was eaten, all through the move.
+    long_straight_snake(game)
+    game.meals = [3]  # in cell (6, 4) at the end of the move, and also at its start
+    x, y = centre(renderer, (6, 4))
+    probe = (x, y - c.BODY_RADIUS - 3)
+    for progress in (0.0, 0.25, 0.5, 0.75, 1.0):
+        renderer.draw(game, progress, 0)
+        assert is_snake(renderer.screen.get_at(probe)), progress
+
+    game.meals = [4]  # the next cell back: it is not under the probe
+    renderer.draw(game, 1.0, 0)
+    assert not is_snake(renderer.screen.get_at(probe))
+
+
+def red_around(renderer, position):
+    cx, cy = centre(renderer, position)
+    pixels = [
+        renderer.screen.get_at((cx + dx, cy + dy))
+        for dx in range(-14, 15, 2)
+        for dy in range(-22, 10, 2)
+    ]
+    return sum(1 for p in pixels if p.r > 190 and p.g < 110)
+
+
+def test_the_apple_that_was_just_eaten_shrinks_away_as_the_head_arrives(renderer, game):
+    game.snake = [(6, 4), (5, 4)]
+    game.previous_snake = [(5, 4), (4, 4)]
+    game.meals = [0]
+    game.last_eaten = (6, 4)
+    game.food = (10, 6)
+    renderer.draw(game, 0.0, 0)
+    start = red_around(renderer, (6, 4))
+    renderer.draw(game, 0.6, 0)
+    middle = red_around(renderer, (6, 4))
+    renderer.draw(game, 1.0, 0)
+    end = red_around(renderer, (6, 4))
+    assert start > middle > end == 0
+
+
+def test_the_new_apple_grows_in_after_eating(renderer, game):
+    game.snake = [(6, 4), (5, 4)]
+    game.previous_snake = [(5, 4), (4, 4)]
+    game.meals = [0]
+    game.last_eaten = (6, 4)
+    game.food = (10, 6)
+    renderer.draw(game, 0.1, 0)
+    small = red_around(renderer, (10, 6))
+    renderer.draw(game, 1.0, 0)
+    full = red_around(renderer, (10, 6))
+    assert 0 <= small < full
