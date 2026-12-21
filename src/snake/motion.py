@@ -79,16 +79,15 @@ def resample(points: Sequence[Point], spacing: float) -> list[Point]:
     return out
 
 
-def mark_distances(travelled: float, spacing: float, length: float) -> list[float]:
-    """Distances from the head at which markings on the snake's back lie.
+def mark_distances(spacing: float, length: float, start: float = 1.0) -> list[float]:
+    """Distances from the head at which markings on the snake's back lie, nearest first.
 
-    The markings are fixed to the body: they sit every `spacing` along it, and as the
-    snake has travelled `travelled` cells they have slid that far back from the head.
-    Only those within `length` of the head are returned, nearest first.
+    The snake moves along its own path, so a marking fixed to its body stays the same
+    distance behind the head: it rides along with the snake, round corners and all.
+    start keeps the first one clear of the head; those too near the tail tip are left out.
     """
-    first = math.ceil((travelled - length) / spacing)
-    last = math.floor(travelled / spacing)
-    return [travelled - k * spacing for k in range(last, first - 1, -1)]
+    count = max(0, math.floor((length - 0.2 - start) / spacing) + 1)
+    return [start + k * spacing for k in range(count)]
 
 
 def points_at(points: Sequence[Point], distances: Sequence[float]) -> list[Point]:

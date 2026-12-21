@@ -126,21 +126,17 @@ class Renderer:
                 )
 
         self._draw_discs(layer, list(reversed(body)), c.BODY_RADIUS, c.BODY_LAYERS, scale, origin)
-        self._draw_marks(layer, game, progress, path, origin)
+        self._draw_marks(layer, path, origin)
         self._draw_discs(layer, [body[0]], c.HEAD_RADIUS, c.HEAD_LAYERS, scale, origin)
 
         self.screen.blit(pygame.transform.smoothscale(layer, area.size), area.topleft)
 
-    def _draw_marks(self, layer, game: Game, progress: float, path, origin) -> None:
-        """Dark diamonds along the spine, fixed to the body so the snake visibly slides."""
+    def _draw_marks(self, layer, path, origin) -> None:
+        """Dark spots along the spine. They are fixed to the body, so they ride along with it."""
         scale = c.SUPERSAMPLE
         length = sum(math.dist(a, b) for a, b in zip(path, path[1:], strict=False))
-        travelled = game.moves - 1 + progress
-        distances = [
-            d for d in mark_distances(travelled, c.MARK_SPACING, length) if 0.75 < d < length - 0.2
-        ]
         lx, ly = c.LIGHT
-        for cell in points_at(resample(path, 0.05), distances):
+        for cell in points_at(resample(path, 0.05), mark_distances(c.MARK_SPACING, length)):
             x, y = self._pixels(cell)
             x += lx * c.BODY_RADIUS * 0.2
             y += ly * c.BODY_RADIUS * 0.2

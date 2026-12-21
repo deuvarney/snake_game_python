@@ -8,6 +8,7 @@ import pytest
 from snake import constants as c
 from snake.game import Direction, Game, Grid, Status
 from snake.layout import cell_rects
+from snake.motion import snake_path
 from snake.render import Renderer
 
 
@@ -24,6 +25,16 @@ def game():
     g = Game(Grid(c.COLUMNS, c.ROWS), c.START_POSITION, random.Random(1))
     g.start()
     return g
+
+
+def is_snake(pixel):
+    return pixel.g > pixel.r + 30 and pixel.g > pixel.b + 30
+
+
+def long_straight_snake(game):
+    game.snake = [(9, 4), (8, 4), (7, 4), (6, 4), (5, 4), (4, 4)]
+    game.previous_snake = [(8, 4), (7, 4), (6, 4), (5, 4), (4, 4), (3, 4)]
+    game.food = (0, 0)
 
 
 def centre(renderer, position):
@@ -71,9 +82,6 @@ def test_the_snake_moves_across_the_screen_as_progress_grows(renderer, game):
     probe = centre(renderer, (7, 4))
     probe = (probe[0] + c.BODY_RADIUS - 3, probe[1])  # near the far edge of the new cell
 
-    def is_snake(p):
-        return p.g > p.r + 30 and p.g > p.b + 30
-
     renderer.draw(game, 0.0, 0)
     assert not is_snake(renderer.screen.get_at(probe))
     renderer.draw(game, 1.0, 0)
@@ -87,3 +95,43 @@ def test_the_food_bobs(renderer, game):
         renderer.draw(game, 1.0, now)
         frames.append(renderer.screen.copy())
     assert pygame.image.tobytes(frames[0], "RGB") != pygame.image.tobytes(frames[1], "RGB")
+
+
+def mark_offsets(renderer, game, progress):
+    """How far behind the head, in pixels, the dark spots along the spine are (30 to 170 px back)."""
+    renderer.draw(game, progress, 0)
+    head_x, y = renderer._pixels(snake_path(game.previous_snake, game.snake, progress, False)[0])
+    row = int(y) - 2
+
+    def is_mark(x):
+        p = renderer.screen.get_at((x, row))
+        r, g, b = c.MARK_COLOUR
+        return abs(p.r - r) < 6 and abs(p.g - g) < 8 and abs(p.b - b) < 8
+
+    xs = [x for x in range(int(head_x) - 170, int(head_x) - 30) if is_mark(x)]
+    spots, run = [], []
+    for x in xs:  # one spot is a run of neighbouring pixels: keep its middle
+        if run and x != run[-1] + 1:
+            spots.append(run)
+            run = []
+        run.append(x)
+    if run:
+        spots.append(run)
+    return [round(head_x - (r[0] + r[-1]) / 2) for r in spots]
+
+
+def test_the_markings_ride_along_with_the_snake_rather_than_staying_on_the_board(renderer, game):
+    long_straight_snake(game)
+    early = mark_offsets(renderer, game, 0.0)
+    later = mark_offsets(renderer, game, 0.6)
+    assert len(early) >= 3
+    assert early == pytest.approx(later, abs=1)  # the same distances behind the head
+
+
+def test_markings_follow_the_body_round_a_corner(renderer, game):
+    game.snake = [(9, 3), (9, 4), (8, 4), (7, 4), (6, 4), (5, 4)]
+    game.previous_snake = [(9, 4), (8, 4), (7, 4), (6, 4), (5, 4), (4, 4)]
+    game.food = (0, 0)
+    renderer.draw(game, 1.0, 0)  # no error, and the part of the body before the corner is drawn
+    x, y = centre(renderer, (9, 3))
+    assert is_snake(renderer.screen.get_at((x, y + c.BODY_RADIUS - 6)))

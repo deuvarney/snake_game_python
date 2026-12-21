@@ -55,6 +55,6 @@ docs/ROADMAP.md        what is built and what is planned
 
 - The board and the apple are pre-rendered once in `sprites.py` (drawn at 4x, scaled down for smooth edges). Do not build surfaces or fonts per frame.
 - The snake is drawn per frame onto a transparent layer covering only its bounding box at 2x (`SUPERSAMPLE`), then scaled down and blitted. The layer holds the shadow, then the body as discs drawn layer by layer, each shifted toward the light (`BODY_LAYERS`), then the spine markings, then the head. Anything new on the snake (eyes, tongue) goes on this layer.
-- The spine markings are fixed to the body (`motion.mark_distances`, using `Game.moves`), which is what makes the snake look like it slides along itself. Keep `Game.moves` counting every successful move.
+- The spine markings sit at fixed distances behind the head (`motion.mark_distances`). The snake moves along its own path, so a marking fixed to its body stays the same distance behind the head and rides along with it. Measuring from anything that grows with time (distance travelled, say) pins the markings to the board instead, so the snake slides under them.
 - Light comes from the top left (`LIGHT`), for the snake, the apple and the shadows alike.
 - Checking a visual change: render frames offscreen (dummy driver, `pygame.image.save`) and look at them.

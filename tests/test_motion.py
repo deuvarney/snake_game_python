@@ -104,22 +104,20 @@ def test_resample_of_a_point_is_that_point():
 # --- markings on the back ----------------------------------------------------------------
 
 
-def test_marks_are_spaced_evenly_along_the_snake():
-    marks = mark_distances(travelled=5.3, spacing=1.0, length=4.0)
-    assert marks == pytest.approx([0.3, 1.3, 2.3, 3.3])
+def test_marks_are_spaced_evenly_from_just_behind_the_head():
+    assert mark_distances(spacing=0.9, length=4.0) == pytest.approx([1.0, 1.9, 2.8, 3.7])
 
 
-def test_marks_slide_back_from_the_head_as_the_snake_travels():
-    before = mark_distances(5.3, 1.0, 4.0)
-    after = mark_distances(5.5, 1.0, 4.0)
-    assert after[:4] == pytest.approx([d + 0.2 for d in before[:4]])
+def test_marks_do_not_depend_on_where_the_snake_is_in_its_move():
+    # They are measured from the head, so they ride with the body however far it has moved.
+    assert mark_distances(0.9, 6.0) == mark_distances(0.9, 6.0)
+    longer = mark_distances(0.9, 9.0)
+    assert longer[: len(mark_distances(0.9, 6.0))] == mark_distances(0.9, 6.0)
 
 
-def test_a_mark_that_leaves_the_tail_is_replaced_by_one_leaving_the_head():
-    marks = mark_distances(5.95, 1.0, 4.0)
-    assert marks[0] == pytest.approx(0.95)
-    marks = mark_distances(6.0, 1.0, 4.0)
-    assert marks[0] == pytest.approx(0.0)  # a new mark has just come out of the head
+def test_no_mark_near_the_tail_tip_and_none_on_a_short_snake():
+    assert all(d < 4.0 - 0.2 for d in mark_distances(0.9, 4.0))
+    assert mark_distances(0.9, 1.0) == []
 
 
 def test_points_at_follow_the_path_round_a_corner():
