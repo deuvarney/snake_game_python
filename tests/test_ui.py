@@ -172,3 +172,56 @@ def test_every_key_in_the_hints_can_be_drawn(fonts):
 def test_draw_text_centres_on_the_point(fonts, canvas):
     rect = ui.draw_text(canvas, fonts, "display", 30, "Hello", c.TEXT, (300, 200))
     assert abs(rect.centerx - 300) <= 1 and abs(rect.centery - 200) <= 1
+
+
+# --- where things are, for the mouse -------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("name", "panel"), ALL_PANELS, ids=[n for n, _ in ALL_PANELS])
+def test_the_layout_agrees_with_drawing_and_its_rows_are_inside_the_panel(
+    name, panel, fonts, canvas, board
+):
+    layout = ui.panel_layout(fonts, panel, board)
+    assert layout.rect == ui.draw_panel(canvas, fonts, panel, board)
+    assert len(layout.rows) == len(layout.arrows) == len(panel.rows)
+    for row, area, arrows in zip(panel.rows, layout.rows, layout.arrows, strict=True):
+        assert layout.rect.contains(area)
+        assert (arrows is None) == (row.value is None)
+        if arrows:
+            assert area.contains(arrows[0]) and area.contains(arrows[1])
+            assert not arrows[0].colliderect(arrows[1])
+
+
+def test_the_rows_do_not_overlap(fonts, board):
+    rows = ui.panel_layout(fonts, settings_panel(Settings()), board).rows
+    for above, below in zip(rows, rows[1:], strict=False):
+        assert above.bottom <= below.top
+
+
+def test_the_highlighted_row_is_drawn_where_the_layout_says(fonts, board):
+    surface = pygame.Surface(c.SCREEN_SIZE)
+    panel = game_panel(Status.READY, 1)
+    layout = ui.panel_layout(fonts, panel, board)
+    ui.draw_panel(surface, fonts, panel, board)
+    spot = layout.rows[1].inflate(-200, -20).midleft  # inside the pill, left of its text
+    colour = surface.get_at(spot)
+    assert colour.g > 150 and colour.g > colour.r + 60
+
+
+def test_the_menu_button_stays_inside_the_score_bar():
+    button = pygame.Rect(c.MENU_BUTTON)
+    assert pygame.Rect(0, 0, c.SCREEN_WIDTH, c.HUD_HEIGHT).contains(button.move(0, 3))
+    assert button.right <= c.SCREEN_WIDTH - c.MARGIN
+
+
+@pytest.mark.parametrize("state", ["menu", "close"])
+@pytest.mark.parametrize("hot", [False, True])
+def test_the_menu_button_draws_in_each_state(state, hot, canvas):
+    canvas.fill((0, 0, 0))
+    ui.draw_menu_button(canvas, state, hot)
+    assert canvas.get_at(pygame.Rect(c.MENU_BUTTON).topleft + pygame.Vector2(10, 10)) != (
+        0,
+        0,
+        0,
+        255,
+    )

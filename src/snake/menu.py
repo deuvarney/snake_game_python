@@ -44,6 +44,8 @@ class View:
     panel: Panel | None = None
     difficulty: str = ""  # shown in the score bar
     muted: bool = False
+    button: str | None = None  # the corner button: "menu" opens the menu, "close" closes it
+    button_hot: bool = False  # the mouse is over it
 
 
 MOVE = (("UP", "DOWN"), "Move")

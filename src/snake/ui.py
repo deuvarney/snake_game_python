@@ -1,5 +1,6 @@
 """Fonts and menu panels: the text and dialogs of the game."""
 
+from dataclasses import dataclass
 from pathlib import Path
 
 import pygame
@@ -27,6 +28,7 @@ class Fonts:
     def __init__(self):
         self._fonts: dict[tuple[str, int], pygame.font.Font] = {}
         self._texts: dict[tuple, pygame.Surface] = {}
+        self._hints: dict[tuple, pygame.Surface] = {}
 
     def font(self, kind: str, size: int) -> pygame.font.Font:
         key = (kind, size)
@@ -118,7 +120,13 @@ def _keycap(fonts: Fonts, key: str) -> pygame.Surface:
 
 
 def _hints_surface(fonts: Fonts, hints) -> pygame.Surface:
-    """A row of key caps, each group followed by what it does."""
+    """A row of key caps, each group followed by what it does. Made once per set of hints."""
+    if hints not in fonts._hints:
+        fonts._hints[hints] = _make_hints(fonts, hints)
+    return fonts._hints[hints]
+
+
+def _make_hints(fonts: Fonts, hints) -> pygame.Surface:
     parts = []  # (surface, gap before it)
     for group, (keys, action) in enumerate(hints):
         for i, key in enumerate(keys):
@@ -186,10 +194,20 @@ def _draw_row(fonts: Fonts, row: Row, selected: bool, width: int) -> pygame.Surf
     return surface
 
 
-def draw_panel(
-    target: pygame.Surface, fonts: Fonts, panel: Panel, board: pygame.Rect
-) -> pygame.Rect:
-    """Draw a menu panel over the board and return where it went."""
+@dataclass(frozen=True)
+class PanelLayout:
+    """Where a panel and its rows are on screen. Drawing and the mouse both use it."""
+
+    rect: pygame.Rect
+    rows: tuple[pygame.Rect, ...]
+    # For a choice row, the clickable areas of its left and right arrows; else None.
+    arrows: tuple[tuple[pygame.Rect, pygame.Rect] | None, ...]
+
+
+ARROW_HIT_WIDTH = 44  # wider than the arrow itself, so a finger can hit it
+
+
+def _measure(fonts: Fonts, panel: Panel, board: pygame.Rect):
     tone = c.HEADING_TONES.get(panel.tone, c.HEADING_TONES["normal"])
     heading = fonts.text("display", c.HEADING_SIZE, panel.heading, tone, c.OUTLINE, 3)
     note = fonts.text("body", c.SMALL_SIZE, panel.note, c.MUTED) if panel.note else None
@@ -202,16 +220,55 @@ def draw_panel(
         hints.get_width() if hints else 0,
     )
     width = inner + 2 * c.PANEL_PAD_X
-    rows = [
-        _draw_row(fonts, row, i == panel.selected, c.PANEL_MIN_WIDTH - 2 * c.PANEL_PAD_X)
-        for i, row in enumerate(panel.rows)
-    ]
-    rows_height = sum(r.get_height() for r in rows) + c.ROW_GAP * (len(rows) - 1)
+    row_width = c.PANEL_MIN_WIDTH - 2 * c.PANEL_PAD_X
+    rows_height = len(panel.rows) * c.ROW_HEIGHT + c.ROW_GAP * (len(panel.rows) - 1)
     height = c.PANEL_PAD_Y * 2 + heading.get_height() + c.SECTION_GAP + rows_height
     if note:
         height += c.SECTION_GAP + note.get_height()
     if hints:
         height += c.SECTION_GAP + hints.get_height()
+
+    rect = pygame.Rect(0, 0, width, height)
+    rect.centerx = board.centerx
+    rect.top = board.top + c.PANEL_TOP if panel.anchor == "top" else board.centery - height // 2
+    return rect, heading, note, hints, row_width
+
+
+def _row_rects(panel: Panel, rect: pygame.Rect, heading_height: int, row_width: int):
+    """Each row's rectangle on screen, and for choice rows the areas of their arrows."""
+    rows, arrows = [], []
+    y = rect.top + c.PANEL_PAD_Y + heading_height + c.SECTION_GAP
+    for row in panel.rows:
+        area = pygame.Rect(0, y, row_width, c.ROW_HEIGHT)
+        area.centerx = rect.centerx
+        rows.append(area)
+        if row.value is None:
+            arrows.append(None)
+        else:
+            middle = area.left + row_width - 20 - 12 - c.VALUE_SPREAD
+            left = pygame.Rect(0, area.top, ARROW_HIT_WIDTH, c.ROW_HEIGHT)
+            right = left.copy()
+            left.centerx, right.centerx = middle - c.VALUE_SPREAD, middle + c.VALUE_SPREAD
+            arrows.append((left, right))
+        y += c.ROW_HEIGHT + c.ROW_GAP
+    return tuple(rows), tuple(arrows)
+
+
+def panel_layout(fonts: Fonts, panel: Panel, board: pygame.Rect) -> PanelLayout:
+    rect, heading, _, _, row_width = _measure(fonts, panel, board)
+    rows, arrows = _row_rects(panel, rect, heading.get_height(), row_width)
+    return PanelLayout(rect, rows, arrows)
+
+
+def draw_panel(
+    target: pygame.Surface, fonts: Fonts, panel: Panel, board: pygame.Rect
+) -> pygame.Rect:
+    """Draw a menu panel over the board and return where it went."""
+    rect, heading, note, hints, row_width = _measure(fonts, panel, board)
+    width, height = rect.size
+    rows = [
+        _draw_row(fonts, row, i == panel.selected, row_width) for i, row in enumerate(panel.rows)
+    ]
 
     surface = pygame.Surface((width, height), pygame.SRCALPHA)
     pygame.draw.rect(surface, c.PANEL_BG, surface.get_rect(), border_radius=16)
@@ -230,7 +287,24 @@ def draw_panel(
     if hints:
         surface.blit(hints, hints.get_rect(midtop=(width // 2, y)))
 
-    rect = surface.get_rect(centerx=board.centerx)
-    rect.top = board.top + c.PANEL_TOP if panel.anchor == "top" else board.centery - height // 2
     target.blit(surface, rect)
     return rect
+
+
+# --- the menu button -----------------------------------------------------------------------------
+
+
+def draw_menu_button(target: pygame.Surface, state: str, hot: bool) -> None:
+    """The button in the corner of the score bar: three bars to open the menu, a cross to close it."""
+    rect = pygame.Rect(c.MENU_BUTTON)
+    top = c.KEY_FILL if hot else c.MENU_BUTTON_FILL
+    pygame.draw.rect(target, c.KEY_EDGE, rect.move(0, 3), border_radius=10)  # its side
+    pygame.draw.rect(target, top, rect, border_radius=10)
+    ink = c.KEY_TEXT
+    cx, cy = rect.center
+    if state == "close":
+        for a, b in (((-6, -6), (6, 6)), ((-6, 6), (6, -6))):
+            pygame.draw.line(target, ink, (cx + a[0], cy + a[1]), (cx + b[0], cy + b[1]), 3)
+    else:
+        for dy in (-7, 0, 7):
+            pygame.draw.rect(target, ink, (cx - 9, cy + dy - 1, 18, 3), border_radius=2)

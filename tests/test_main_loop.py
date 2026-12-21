@@ -1,5 +1,7 @@
 """The app: input handling, the fixed-timestep clock, and the main loop with scripted events."""
 
+import asyncio
+
 import pygame
 import pytest
 
@@ -108,7 +110,7 @@ def play(app, monkeypatch):
         calls = iter([*batches, [quit_event]])
         monkeypatch.setattr(pygame.event, "get", lambda *a, **k: next(calls, [quit_event]))
         app.clock = FakeClock(INTERVAL)
-        app.run()
+        asyncio.run(app.run())
         return app
 
     return run
@@ -136,7 +138,7 @@ def test_keypress_queued_before_the_first_frame_is_not_lost():
     pygame.event.clear()
     pygame.event.post(key(pygame.K_RETURN))
     pygame.time.set_timer(pygame.QUIT, 300, loops=1)
-    app.run()
+    asyncio.run(app.run())
     assert app.game.running
 
 
@@ -485,3 +487,114 @@ def test_an_app_without_a_settings_path_touches_no_files(tmp_path, monkeypatch):
     open_settings(app)
     app.handle(key(pygame.K_RIGHT))
     assert list(tmp_path.iterdir()) == []
+
+
+# --- the mouse -------------------------------------------------------------------------------
+
+
+def click(pos, button=1):
+    return pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=pos, button=button)
+
+
+def move(pos):
+    return pygame.event.Event(pygame.MOUSEMOTION, pos=pos, rel=(0, 0), buttons=(0, 0, 0))
+
+
+def layout_of(app):
+    from snake.ui import panel_layout
+
+    return panel_layout(app.renderer.fonts, app.panel(), app.renderer.board_rect)
+
+
+def row_centre(app, index):
+    return layout_of(app).rows[index].center
+
+
+def arrow_centre(app, index, side):
+    return layout_of(app).arrows[index][0 if side < 0 else 1].center
+
+
+def test_clicking_play_starts_the_game(app):
+    app.handle(click(row_centre(app, 0)))
+    assert app.game.running
+
+
+def test_clicking_a_row_that_is_not_highlighted_chooses_it(app):
+    app.handle(click(row_centre(app, 1)))  # "Settings"
+    assert app.page.value == "settings"
+
+
+def test_moving_the_pointer_over_a_row_highlights_it(app):
+    app.handle(move(row_centre(app, 1)))
+    assert app.panel().selected == 1
+    app.handle(move((5, 5)))  # off the panel: the highlight stays
+    assert app.panel().selected == 1
+
+
+def test_clicking_outside_the_panel_or_with_another_button_does_nothing(app):
+    app.handle(click((5, 5)))
+    app.handle(click(row_centre(app, 0), button=3))
+    assert not app.game.running
+
+
+def test_clicking_the_arrows_changes_a_setting(app):
+    app.handle(click(row_centre(app, 1)))
+    assert app.page.value == "settings"
+    app.handle(click(arrow_centre(app, 0, +1)))
+    assert app.settings.difficulty is Difficulty.HARD
+    app.handle(click(arrow_centre(app, 0, -1)))
+    app.handle(click(arrow_centre(app, 0, -1)))
+    assert app.settings.difficulty is Difficulty.EASY
+    app.handle(click(arrow_centre(app, 0, -1)))
+    assert app.settings.difficulty is Difficulty.EASY  # stops at the end
+
+
+def test_clicking_a_choice_goes_round_and_clicking_back_leaves(app):
+    app.handle(click(row_centre(app, 1)))
+    app.handle(click(row_centre(app, 1)))  # the sound row
+    assert not app.settings.sound
+    app.handle(click(row_centre(app, 3)))  # Back
+    assert app.page.value == "game"
+
+
+def test_the_corner_button_pauses_a_game_and_resumes_it(started):
+    from snake.constants import MENU_BUTTON
+
+    assert started.view().button == "menu"
+    started.handle(click(pygame.Rect(*MENU_BUTTON).center))
+    assert started.game.status is Status.PAUSED
+    assert started.view().button == "close"
+    started.handle(click(pygame.Rect(*MENU_BUTTON).center))
+    assert started.game.status is Status.PLAYING
+
+
+def test_the_corner_button_closes_the_settings(app):
+    from snake.constants import MENU_BUTTON
+
+    assert app.view().button is None  # the title is already a menu
+    app.handle(click(row_centre(app, 1)))
+    assert app.view().button == "close"
+    app.handle(click(pygame.Rect(*MENU_BUTTON).center))
+    assert app.page.value == "game"
+
+
+def test_the_corner_button_is_hot_under_the_pointer(started):
+    from snake.constants import MENU_BUTTON
+
+    assert not started.view().button_hot
+    started.handle(move(pygame.Rect(*MENU_BUTTON).center))
+    assert started.view().button_hot
+
+
+def test_a_hidden_game_over_panel_cannot_be_clicked(started):
+    started.update(INTERVAL * 8)  # into the wall
+    started.renderer.draw(started.game, 1.0, 0, started.view())  # the death animation begins
+    assert not started.renderer.panel_ready(started.game)
+    centre = layout_of(started).rows[0].center
+    started.handle(click(centre))
+    assert started.game.status is Status.LOST
+
+
+def test_clicking_while_playing_does_not_steer_or_pause(started):
+    started.handle(click((300, 300)))
+    assert started.game.status is Status.PLAYING

@@ -1,5 +1,6 @@
 """The window, the input handling, the menus and the main loop."""
 
+import asyncio
 from enum import Enum
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from snake.layout import cell_rects
 from snake.menu import Panel, View
 from snake.render import Renderer
 from snake.settings import Settings, load_settings, save_settings
+from snake.ui import panel_layout
 
 KEY_DIRECTIONS = {
     pygame.K_UP: Direction.UP,
@@ -53,10 +55,12 @@ class App:
         self._menu_status = self.game.status
         self.interval_ms = self.settings.difficulty.interval_ms  # for the game in progress
         self.elapsed_ms = 0  # time since the last move
+        self.mouse: tuple[int, int] | None = None  # where the pointer last was
 
     # --- the loop ------------------------------------------------------------------------
 
-    def run(self) -> None:
+    async def run(self) -> None:
+        """The main loop. It is async so that in a browser each frame can hand control back."""
         dt = 0
         while True:
             for event in pygame.event.get():
@@ -68,6 +72,7 @@ class App:
             self.renderer.draw(self.game, self.progress, pygame.time.get_ticks(), self.view())
             # After a long stall (a dragged window, say) move at most once, not in a burst.
             dt = min(self.clock.tick(c.FPS), self.interval_ms)
+            await asyncio.sleep(0)
 
     def update(self, dt_ms: int) -> None:
         """Advance time, making a move each time a full interval has passed."""
@@ -96,7 +101,22 @@ class App:
         return menu.game_panel(self.game.status, self.selected)
 
     def view(self) -> View:
-        return View(self.panel(), self.settings.difficulty.label, not self.settings.sound)
+        button = self.button_state()
+        hot = button is not None and self.mouse is not None and self._over_button(self.mouse)
+        return View(
+            self.panel(), self.settings.difficulty.label, not self.settings.sound, button, hot
+        )
+
+    def button_state(self) -> str | None:
+        """What the corner button does now: "menu" opens the menu (pausing), "close" closes it,
+        None when the menu is already the whole screen and there is nothing to close."""
+        if self.page is Page.SETTINGS or self.game.status is Status.PAUSED:
+            return "close"
+        return "menu" if self.game.status is Status.PLAYING else None
+
+    @staticmethod
+    def _over_button(pos: tuple[int, int]) -> bool:
+        return pygame.Rect(c.MENU_BUTTON).collidepoint(pos)
 
     def _sync_menu(self) -> None:
         """Start from the top of the menu whenever the game moves to a new state."""
@@ -110,6 +130,14 @@ class App:
     def handle(self, event: pygame.event.Event) -> None:
         if event.type == pygame.WINDOWFOCUSLOST:
             self.game.pause()  # don't let the snake wander off while the window is in the background
+            return
+        if event.type == pygame.MOUSEMOTION:
+            self.mouse = event.pos
+            self._hover(event.pos)
+            return
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            self.mouse = event.pos
+            self._click(event.pos)
             return
         if event.type != pygame.KEYDOWN:
             return
@@ -127,6 +155,61 @@ class App:
                 self.audio.play("pause")
         else:
             self._menu_key(key)
+
+    # --- the mouse (and touch, which the browser reports as the mouse) ------------------------
+
+    def _hit(self, pos: tuple[int, int]):
+        """What is under the pointer: (row index, arrow) for a row of the visible panel, where
+        arrow is -1 or +1 for a choice's arrows and 0 for the rest of the row; else None."""
+        view = self.view()
+        if view.panel is None or not self.renderer.panel_ready(self.game):
+            return None
+        layout = panel_layout(self.renderer.fonts, view.panel, self.renderer.board_rect)
+        for i, area in enumerate(layout.rows):
+            if not area.collidepoint(pos):
+                continue
+            arrows = layout.arrows[i]
+            if arrows and arrows[0].collidepoint(pos):
+                return i, -1
+            if arrows and arrows[1].collidepoint(pos):
+                return i, +1
+            return i, 0
+        return None
+
+    def _hover(self, pos: tuple[int, int]) -> None:
+        """The highlight follows the pointer."""
+        self._sync_menu()
+        hit = self._hit(pos)
+        if hit is not None:
+            self.selected = hit[0]
+
+    def _click(self, pos: tuple[int, int]) -> None:
+        self._sync_menu()
+        if self.button_state() and self._over_button(pos):
+            self._press_button()
+            return
+        hit = self._hit(pos)
+        if hit is None:
+            return
+        index, arrow = hit
+        self.selected = index
+        if self.page is Page.SETTINGS:
+            name = menu.SETTINGS_ROWS[index]
+            if name == menu.BACK:
+                self._leave_settings()
+            else:
+                self._change_setting(name, arrow or +1, wrap=not arrow)
+        else:
+            self._choose(menu.game_panel(self.game.status, index).rows[index].id)
+
+    def _press_button(self) -> None:
+        if self.page is Page.SETTINGS:
+            self._leave_settings()
+        elif self.game.status is Status.PLAYING:
+            self.game.pause()
+            self.audio.play("pause")
+        elif self.game.status is Status.PAUSED:
+            self._choose(menu.RESUME)
 
     def _menu_key(self, key: int) -> None:
         """Keys on the title, pause and game-over panels."""
@@ -203,8 +286,8 @@ def settings_file() -> Path | None:
         return None
 
 
-def main() -> None:
+async def main() -> None:
     try:
-        App(settings_path=settings_file()).run()
+        await App(settings_path=settings_file()).run()
     finally:
         pygame.quit()
