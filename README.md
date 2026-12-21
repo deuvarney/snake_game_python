@@ -1,60 +1,39 @@
-
 # Snake Game in Python
 
-This is a simple implementation of the classic Snake game using Pygame. The game features a grid-based movement system where the player controls a snake that grows longer each time it eats food. The objective is to eat as much food as possible without hitting the walls or itself.
+A classic Snake game built with [pygame-ce](https://pyga.me/). Steer the snake around a grid, eat the food to grow, and avoid the walls and your own body. Fill every cell to win.
 
-## Features
-- Grid-based movement.
-- Growing snake when eating food.
-- Game over condition when the snake hits the wall or itself.
-- Win condition when all available cells are occupied by the snake.
-- Simple and clean user interface.
+## Run it
 
-## Requirements
-- Python 3.8 or later.
-- Pygame library.
+You need [uv](https://docs.astral.sh/uv/) (it installs the right Python for you).
 
-## Installation
-
-### Step 1: Clone the Repository
-First, clone the repository to your local machine:
 ```bash
-git clone https://github.com/yourusername/snake_game_python.git
+git clone https://github.com/deuvarney/snake_game_python.git
 cd snake_game_python
-```
-
-### Step 2: Create a Virtual Environment
-It is recommended to use a virtual environment to manage dependencies. You can create one using venv:
-```bash
-python3 -m venv venv
-```
-
-### Step 3: Activate the Virtual Environment
-Activate the virtual environment based on your operating system:
-
-On Windows:
-```cmd
-.\venv\Scripts\activate
-```
-On macOS and Linux:
-```bash
-source venv/bin/activate
-```
-
-### Step 4: Install Dependencies
-With the virtual environment activated, install the required dependencies from requirements.txt:
-```bash
-pip install -r requirements.txt
-```
-Running the Game
-Once the dependencies are installed, you can run the game using:
-```bash
-python main.py
+uv run python src/main.py
 ```
 
 ## Controls
-- Arrow Keys (Up, Down, Left, Right) to control the snake's direction.
-- Enter to start a new game.
+
+- **Enter**: start a new game (from the title screen or after winning or losing)
+- **Arrow keys**: steer. A key press also moves the snake one cell straight away.
+
+## Rules
+
+- The snake moves one cell every half second.
+- Eating food grows the snake by one cell and scores a point.
+- Hitting a wall or the snake's own body ends the game.
+- Occupying every cell wins the game.
+
+## Development
+
+```bash
+uv run pytest                 # tests (headless; no window opens)
+uv run ruff check .           # lint
+uv run ruff format .          # format
+```
+
+Code lives in `src/snake/`; see [AGENTS.md](AGENTS.md) for the layout and conventions, and [docs/ROADMAP.md](docs/ROADMAP.md) for what is planned.
 
 ## Contributing
-Contributions are welcome! If you have any ideas for improvements or bug fixes, feel free to open an issue or submit a pull request.
+
+Ideas and bug reports are welcome: open an issue or a pull request. CI runs the tests and Ruff on every pull request.
