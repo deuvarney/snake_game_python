@@ -1,7 +1,6 @@
 """Tests of the game's current behaviour, driven through the Game class."""
 
 import pytest
-
 from conftest import place_food, place_snake
 
 

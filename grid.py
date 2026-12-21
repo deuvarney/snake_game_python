@@ -1,5 +1,5 @@
-from utils.constants.constants import TYPE_SCREEN_DIMENSIONS
 import utils.constants.grid as GRID
+from utils.constants.constants import TYPE_SCREEN_DIMENSIONS
 
 GRID_COORDINATES = list[list[tuple[int, int]]]
 
@@ -74,10 +74,10 @@ def get_all_grid_cells(
 
     offset = 1
 
-    for y_idx, y_pos in enumerate(zip(y_pos_list[::2], y_pos_list[1::2])):
+    for y_idx, y_pos in enumerate(zip(y_pos_list[::2], y_pos_list[1::2], strict=False)):
         y_pos1, y_pos2 = y_pos
         row = []
-        for x_idx, x_pos in enumerate(zip(x_pos_list[::2], x_pos_list[1::2])):
+        for x_idx, x_pos in enumerate(zip(x_pos_list[::2], x_pos_list[1::2], strict=False)):
             x_pos1, x_pos2 = x_pos
             row.append(
                 [
@@ -106,7 +106,7 @@ def get_available_grid_pos(grid_data, used_cells_rects: list[tuple[int, int]]):
         for grid_column_x in grid_row_y:
             _, _, _, x_idx, y_idx = grid_column_x
             grid_cell_rect = get_cell_rect(grid_data, x_idx, y_idx)
-            if not grid_cell_rect in used_cells_rects:
+            if grid_cell_rect not in used_cells_rects:
                 available_grid_pos.append((x_idx, y_idx))
 
     return available_grid_pos
@@ -131,7 +131,7 @@ def get_cell_rect(grid_data, x_idx, y_idx):
             cell[4],  # y position
         )
         return cell_rect
-    except:
+    except (IndexError, TypeError):
         return None
 
 
@@ -140,7 +140,7 @@ def get_cell_position(grid_data, x_idx, y_idx):
         grid_row = grid_data[y_idx]
         cell = grid_row[x_idx]
         return (cell[3], cell[4])
-    except:
+    except (IndexError, TypeError):
         return None
 
 

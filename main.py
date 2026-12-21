@@ -1,18 +1,18 @@
-import pygame
-from collections import namedtuple
 from random import randint
-from grid import (
-    get_available_grid_pos,
-    get_grid_lines,
-    get_all_grid_cells,
-    get_cell_rect,
-    get_next_cell_pos,
-    get_next_cell_rect,
-    get_cell_position,
-)
-from utils.constants.constants import SCREEN_DIMENSIONS
+
+import pygame
+
 import utils.constants.colours as COLOURS
 import utils.constants.grid as GRID
+from grid import (
+    get_all_grid_cells,
+    get_available_grid_pos,
+    get_cell_rect,
+    get_grid_lines,
+    get_next_cell_pos,
+    get_next_cell_rect,
+)
+from utils.constants.constants import SCREEN_DIMENSIONS
 
 
 class Snake:
@@ -207,7 +207,7 @@ def main():
 
         if game.lost:
             lost_game_text = win_lose_font.render(
-                "You lost! :'\(", True, COLOURS.RED, COLOURS.WHITE
+                r"You lost! :'\(", True, COLOURS.RED, COLOURS.WHITE
             )
             screen.blit(lost_game_text, (220, 160))
 
