@@ -10,14 +10,16 @@ uv run pytest                  # tests, headless (dummy SDL drivers)
 uv run ruff check .            # lint
 uv run ruff format .           # format
 uv add <package>               # add a dependency; commit uv.lock
+uv run --group web python tools/build_web.py   # web build into src/build/web
+uv run --group web pytest -m web               # builds it and plays it in a headless browser (needs network + `playwright install chromium`)
 ```
 
-CI (`.github/workflows/test.yml`) runs `ruff check`, `ruff format --check` and `pytest` with `--locked`.
+CI (`.github/workflows/test.yml`) runs `ruff check`, `ruff format --check`, `pytest` and the web smoke test, with `--locked`. The `pages` workflow (`.github/workflows/pages.yml`) tests, builds and publishes the web version to GitHub Pages whenever `main` changes.
 
 ## Layout
 
 ```
-src/main.py            entry point only
+src/main.py            entry point for the desktop and for pygbag; in the browser it also hides the page's loading screen and reports errors to the console
 src/snake/game.py      rules: Grid, Game, Direction, Status. Must not import pygame.
 src/snake/layout.py    pixel rect of each cell (plain tuples). Must not import pygame.
 src/snake/motion.py    smooth movement between cells: path, corner rounding, resampling, heading, the swelling of a meal. No pygame.
@@ -25,6 +27,7 @@ src/snake/face.py      the face's timing and state: look, blink, mouth, tongue. 
 src/snake/particles.py flying specks for effects (position, velocity, life). No pygame.
 src/snake/synth.py     the sound effects, made from maths (no audio files). No pygame.
 src/snake/audio.py     plays the synth sounds through the pygame mixer; silent if there is no device
+src/snake/storage.py   where settings are kept: FileStore (desktop), BrowserStore (local storage), MemoryStore. No pygame.
 src/snake/settings.py  Difficulty (name -> move interval) and Settings; load/save as JSON. No pygame.
 src/snake/menu.py      what each menu shows: Panel and Row data for the title, pause, game-over and settings screens. No pygame.
 src/snake/ui.py        fonts (bundled, cached) and drawing a Panel: rows, arrows, key caps
@@ -33,19 +36,22 @@ src/snake/sprites.py   surfaces drawn once at start: the board and the apple
 src/snake/render.py    drawing each frame
 src/snake/app.py       window, input handling, main loop, fixed-timestep clock
 src/snake/constants.py tuning values: sizes, timing, colours, text positions
-tests/                 conftest.py selects the dummy SDL drivers before pygame loads
+tests/                 conftest.py selects the dummy SDL drivers before pygame loads; tests/web/ is the browser smoke test (marker `web`, off by default)
+tools/                 build_web.py (the web build), make_icon.py (draws web/icon.png)
+web/                   page.tmpl (the loading page pygbag fills in) and icon.png
+.github/workflows/     test.yml, pages.yml
 docs/ROADMAP.md        what is built and what is planned
 ```
 
 ## Things to know
 
 - Positions are `(column, row)` tuples. `layout.cell_rects(...)[row][column]` gives the pixel rect. The window is the board plus a frame and a score bar; all sizes derive from `COLUMNS`, `ROWS`, `CELL_SIZE`, `GAP`, `MARGIN` and `HUD_HEIGHT` in `constants.py`.
-- Rules tick on a fixed timestep: `App.update(dt)` makes a move each time `MOVE_INTERVAL_MS` has passed, and drawing happens every frame with `progress` (0 to 1) through the current move. There are no pygame timers.
+- Rules tick on a fixed timestep: `App.update(dt)` makes a move each time `App.interval_ms` (set by the difficulty) has passed, and drawing happens every frame with `progress` (0 to 1) through the current move. There are no pygame timers.
 - `Game.steer()` only queues a turn (two at most); `Game.step()` makes it. Turns straight back are ignored unless the snake is one cell. Nothing moves the snake except `step()`.
 - `Game` keeps `previous_snake` and `grew` from the last move so the renderer can slide between the two states (`motion.snake_path`). Anything new that changes the snake must keep these right.
 - Motion and animation maths goes in pure modules with unit tests; `render.py` only draws what they return.
-- The fixed-timestep loop avoids `pygame.time.set_timer`, which pygbag lacks, so it suits a future web build.
-- A test checks that `snake.game`, `snake.layout`, `snake.motion`, `snake.face`, `snake.particles`, `snake.synth`, `snake.settings` and `snake.menu` import without pygame. Keep it that way.
+- The fixed-timestep loop avoids `pygame.time.set_timer`, which pygbag lacks, so the same loop runs in the browser.
+- A test checks that `snake.game`, `snake.layout`, `snake.motion`, `snake.face`, `snake.particles`, `snake.synth`, `snake.settings`, `snake.menu` and `snake.storage` import without pygame. Keep it that way.
 
 ## Conventions
 
@@ -82,3 +88,46 @@ docs/ROADMAP.md        what is built and what is planned
 - Settings are saved to `settings.json` in the per-user folder from `pygame.system.get_pref_path("snake-game", "fake-snake")`, written to a temporary file and renamed. A missing or damaged file means defaults; a write failure is ignored. **`App()` with no `settings_path` never reads or writes a file**, so tests pass `settings_path=tmp_path / "settings.json"` when they want persistence.
 - Fonts are bundled (Lilita One for headings, buttons and the score; Varela Round for small text) because a web build has no system fonts. Keep each font's licence beside it. `Fonts` caches the fonts and the rendered text, so draw text through it and never build a font per frame.
 - The title panel sits at the top of the board so it does not cover the snake's start cell; a test checks that. Keep new title content short enough to stay clear of it.
+
+## Mouse, touch and the corner button
+
+- The mouse is handled in `App.handle` (`MOUSEMOTION` moves the highlight, `MOUSEBUTTONDOWN` button 1 clicks). The browser reports touch as the mouse too. The geometry comes from `ui.panel_layout`, the same numbers `draw_panel` uses, so what is drawn is what is clickable. A choice row's arrows have their own, wider, hit areas.
+- `MENU_BUTTON` (in `constants.py`) is the button at the top right of the score bar. `App.button_state()` says what it does: `"menu"` pauses a playing game, `"close"` resumes (via the count) or leaves the settings, `None` when the title or game-over panel is already the menu. A hidden game-over panel (during the death animation) cannot be clicked: `Renderer.panel_ready()`.
+- **Resuming counts down.** Choosing Resume starts `App.countdown_ms` (`COUNTDOWN_STEPS` x `COUNTDOWN_STEP_MS`); the game stays paused, the board stays dimmed and a big 3, 2, 1 is drawn (`View.countdown`). Esc, P, the corner button or losing focus cancels it. Only `App.update` ends it, by calling `Game.resume()`; the rules know nothing about it.
+- A panel whose text changes must not change size (`Panel.min_width`; a test covers every combination for the settings page).
+
+## The web version
+
+- Built with pygbag 0.9.3 (CPython 3.12 and its own pygame-ce, currently 2.5.7, in WebAssembly). The runtime is fetched from pygbag's CDN at load. Build only with `tools/build_web.py` so that our page, icon and `--ume_block 0` (start without a click) are used. pygbag bundles everything under `src/`, so tests and tools stay outside it.
+- The browser runs Python 3.12: no newer syntax. `main()` is async and `App.run` awaits `asyncio.sleep(0)` each frame; keep that. Never block in the loop.
+- **Do not close and re-open the mixer.** `Audio` converts its sounds to whatever format the mixer already has (`synth.to_format`). Calling `mixer.quit()` and `mixer.init()` made the browser build stop after its first frame about one load in ten. Measured with scripted loads that click Settings and check the page reacted: about 1 load in 5 to 10 stalled with the re-open; 50 loads with sound off and then 40 with the converted sounds never did.
+- Settings go to local storage (`storage.BrowserStore`); on the desktop to a file. `App(store=None)` keeps nothing, which is what tests use.
+- `web/page.tmpl` is pygbag 0.9.3's default page with our loading screen (animated snake and apple, a title that bounces in, a progress bar fed by the real download progress, fading into the game when `main.py` calls `hide_splash()`). Compare it with the new default when upgrading pygbag. Avoid `{{` and `{%` in it: it is a template. `tools/build_web.py` copies the Lilita One font next to the page for the title.
+- A Python error in the browser leaves the last frame on screen. `src/main.py` sends the traceback to the console and the smoke test reads it ("game: started" and no "Traceback").
+- Chromium driven by a script allows sound without a click, a visitor's browser does not; the smoke test blocks `play()` until the first input to behave like one.
+
+## How we build things
+
+- **Keep the rules, the drawing and the interface apart.** `game.py` knows nothing about pixels, sound, menus or timing. Everything that is only about how it looks or feels (effects, the face, the get-ready count, the corner button) lives in `App`, the renderer or a pure module, and reads the game's state. Pure modules (no pygame) hold the maths and the data and have unit tests; `render.py` and `ui.py` only draw what they return.
+- **One source of geometry.** A menu is data (`menu.py`), measured once (`ui.panel_layout`), then both drawn and hit-tested from the same numbers. Do the same for anything clickable.
+- **Seams for tests.** `App(sound=False, store=None)` touches no sound device and no files. Inject randomness and storage; never reach for globals.
+- **Look at it.** Render frames offscreen (dummy driver, `pygame.image.save`) and view them before calling a visual change done. For the browser, drive the real build in headless Chromium (Playwright), take screenshots, and read the console.
+- **Measure before optimising, and again after.** Time `Renderer.draw` in the browser build, not only on the desktop (see issues #4 and #5).
+- **Small steps, one change per issue.** Work in stacked branches with a pull request each; a pull request closes its issues; `docs/ROADMAP.md` is the overview and the issues hold the detail. Bug fixes come with a test that failed first.
+- **Tell the user what was not checked** (sound heard by a person, Safari, a real phone, a workflow that has not run yet).
+
+## What to avoid (each of these cost us time)
+
+- **Pinning something to the board when it should ride with the body.** The back markings first used distance travelled, so the snake slid under them. Measure from the head along the snake's own path (`motion.mark_distances`).
+- **Closing and re-opening the mixer in the browser.** It stalled the game loop on about one load in ten. Convert the sounds to the mixer's format (`synth.to_format`).
+- **`pygame.time.set_timer`, blocking waits, or a loop that never awaits.** None of them work in pygbag. Use the fixed-timestep loop and `await asyncio.sleep(0)`.
+- **Syntax newer than Python 3.12**, which is what the browser runs, and `{{` or `{%` in `web/page.tmpl` (it is a template).
+- **Building surfaces or fonts every frame.** Pre-render, cache, and bound the cache.
+- **A dialog that changes size when a value changes.** Give a panel with changing text a `min_width` wide enough for its longest text, and test every combination.
+- **Tests that race a moving game.** The snake dies into the wall in about 1.5 s, so a screenshot loop can miss what it looks for. Test against a static screen (the settings page, a paused game) or step the game by hand.
+- **Probing pixels where text or icons are.** A button's centre is covered by its bars; probe a plain spot. Compare layout numbers from `panel_layout` rather than guessing positions.
+- **Assuming headless Chromium behaves like a visitor's browser.** It lets sound play without a click; the smoke test blocks `play()` until the first input to match real browsers.
+- **Running scripts that splice text into documents without reading the result.** We once duplicated a block of `AGENTS.md` that way. Read the diff.
+- **Fonts that look fine in a browser but thin in pygame** (Nunito's variable font). Try the font in the game before adopting it, and keep its licence beside it.
+- **Treating "the tests pass" as "it works".** The browser stall, and the dialog that grew were both invisible to the unit tests.
+- **Pushing, opening pull requests or issues, enabling Pages, or merging without being asked.** These leave the machine; ask first.

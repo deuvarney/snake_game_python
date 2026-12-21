@@ -8,6 +8,7 @@ from snake.settings import (
     load_settings,
     save_settings,
 )
+from snake.storage import FileStore, MemoryStore
 
 
 def test_difficulties_get_faster_and_regular_is_the_default_pace():
@@ -89,42 +90,34 @@ def test_an_unknown_setting_is_an_error():
 
 
 def test_settings_survive_a_save_and_load(tmp_path):
-    path = tmp_path / "settings.json"
-    save_settings(Settings(Difficulty.EXPERT, sound=False, volume=30), path)
-    assert load_settings(path) == Settings(Difficulty.EXPERT, sound=False, volume=30)
+    store = FileStore(tmp_path / "settings.json")
+    save_settings(Settings(Difficulty.EXPERT, sound=False, volume=30), store)
+    assert load_settings(store) == Settings(Difficulty.EXPERT, sound=False, volume=30)
 
 
-def test_saving_leaves_no_temporary_file_behind(tmp_path):
-    path = tmp_path / "settings.json"
-    save_settings(Settings(), path)
-    save_settings(Settings(Difficulty.HARD), path)
-    assert [p.name for p in tmp_path.iterdir()] == ["settings.json"]
+def test_settings_survive_a_save_and_load_in_memory():
+    store = MemoryStore()
+    save_settings(Settings(Difficulty.HARD, volume=10), store)
+    assert load_settings(store) == Settings(Difficulty.HARD, volume=10)
 
 
-def test_the_saved_file_has_a_version():
+def test_the_saved_data_has_a_version():
     assert json.loads(json.dumps(Settings().to_dict()))["version"] == 1
 
 
-def test_a_missing_file_gives_the_defaults(tmp_path):
-    assert load_settings(tmp_path / "nope.json") == Settings()
+def test_nothing_saved_yet_gives_the_defaults(tmp_path):
+    assert load_settings(FileStore(tmp_path / "nope.json")) == Settings()
+    assert load_settings(MemoryStore()) == Settings()
 
 
-def test_no_path_means_defaults_and_saving_does_nothing():
+def test_no_store_means_defaults_and_saving_does_nothing():
     assert load_settings(None) == Settings()
     save_settings(Settings(), None)
 
 
 @pytest.mark.parametrize("text", ["", "{not json", "[1, 2]", "null", '"hello"', "42"])
-def test_a_damaged_file_gives_the_defaults(tmp_path, text):
-    path = tmp_path / "settings.json"
-    path.write_text(text)
-    assert load_settings(path) == Settings()
-
-
-def test_a_binary_file_gives_the_defaults(tmp_path):
-    path = tmp_path / "settings.json"
-    path.write_bytes(b"\xff\xfe\x00\x01")
-    assert load_settings(path) == Settings()
+def test_damaged_data_gives_the_defaults(text):
+    assert load_settings(MemoryStore(text)) == Settings()
 
 
 def test_bad_fields_are_ignored_one_by_one():

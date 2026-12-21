@@ -23,7 +23,7 @@ from snake.motion import (
 )
 from snake.particles import Particles
 from snake.sprites import make_apple, make_blob_shadow, make_board
-from snake.ui import Fonts, draw_panel, draw_text
+from snake.ui import Fonts, draw_menu_button, draw_panel, draw_text
 
 Layers = list[tuple[float, float, c.Colour]]
 
@@ -104,6 +104,7 @@ class Renderer:
         self._draw_particles()
         if game.paused:
             self._dim()
+        self._draw_countdown(view)
         self._draw_panel(game, view)
 
         self.target.fill(c.FRAME_EDGE)
@@ -185,11 +186,12 @@ class Renderer:
         if view.difficulty:
             surface = self.fonts.text("body", c.BODY_SIZE, view.difficulty, c.MUTED)
             self.screen.blit(surface, surface.get_rect(midleft=(c.MARGIN + 4, middle)))
+        right = c.MENU_BUTTON[0] - 14  # the muted note sits to the left of the button
         if view.muted:
             surface = self.fonts.text("body", c.BODY_SIZE, "Sound off", c.MUTED)
-            self.screen.blit(
-                surface, surface.get_rect(midright=(c.SCREEN_WIDTH - c.MARGIN - 4, middle))
-            )
+            self.screen.blit(surface, surface.get_rect(midright=(right, middle)))
+        if view.button:
+            draw_menu_button(self.screen, view.button, view.button_hot)
 
     def _blit_sprite(
         self, sprite: pygame.Surface, centre: tuple[float, float], scale: float
@@ -455,14 +457,30 @@ class Renderer:
                 c.BODY_RADIUS * 0.17 * scale,
             )
 
-    def _draw_panel(self, game: Game, view: View) -> None:
-        """The menu panel, if there is one. After a loss it waits for the death animation."""
-        if view.panel is None:
+    def _draw_countdown(self, view: View) -> None:
+        """The big number of the get-ready count: it starts large and shrinks to its size,
+        then fades a little before the next one."""
+        if view.countdown is None:
             return
-        if (
+        number, fraction = view.countdown
+        surface = self.fonts.text("display", c.COUNTDOWN_SIZE, str(number), c.TEXT, c.OUTLINE, 4)
+        ease = 1 - (1 - min(fraction * 1.6, 1.0)) ** 3  # settles quickly, then holds
+        scale = 1 + c.COUNTDOWN_POP * (1 - ease)
+        size = (round(surface.get_width() * scale), round(surface.get_height() * scale))
+        shown = pygame.transform.smoothscale(surface, size)
+        shown.set_alpha(round(255 * min(1.0, (1 - fraction) * 4 + 0.35)))
+        self.screen.blit(shown, shown.get_rect(center=self.board_rect.center))
+
+    def panel_ready(self, game: Game) -> bool:
+        """Whether a menu panel may be on screen. After a loss it waits for the death animation."""
+        return not (
             game.status is Status.LOST
             and self._death_ms is not None
             and self._death_ms < c.PANEL_DELAY_MS
-        ):
+        )
+
+    def _draw_panel(self, game: Game, view: View) -> None:
+        """The menu panel, if there is one."""
+        if view.panel is None or not self.panel_ready(game):
             return
         draw_panel(self.screen, self.fonts, view.panel, self.board_rect)

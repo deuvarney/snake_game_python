@@ -2,7 +2,11 @@
 
 A classic Snake game built with [pygame-ce](https://pyga.me/). Steer the snake around a grid, eat the food to grow, and avoid the walls and your own body. Fill every cell to win.
 
-## Run it
+## Play it in your browser
+
+**[deuvarney.github.io/snake_game_python](https://deuvarney.github.io/snake_game_python/)** — nothing to install. It is the same game, built with [pygbag](https://github.com/pygame-web/pygbag) and published by GitHub Actions each time `main` changes. It works with the keyboard, a mouse or a touch screen, and keeps your settings in the browser.
+
+## Run it on your computer
 
 You need [uv](https://docs.astral.sh/uv/) (it installs the right Python for you).
 
@@ -14,9 +18,10 @@ uv run python src/main.py
 
 ## Controls
 
+- **Mouse or touch**: click a menu row to choose it, and the arrows on a setting to change it. The button at the top right opens the pause menu, and closes menus again.
 - **Arrow keys** move around the menus, and steer the snake while you play. The turn happens on the snake's next move; up to two quick turns are remembered.
 - **Enter** or **Space** chooses the highlighted menu item (Play, Play again, Resume, Settings...)
-- **P** or **Esc** pauses and resumes (the game also pauses when you switch away from the window). **Esc** or **Backspace** also leaves the settings.
+- **P** or **Esc** pauses and resumes (the game also pauses when you switch away from the window). After choosing Resume the game counts 3, 2, 1 before the snake moves, so you can get your hands ready; Esc during the count goes back to the menu. **Esc** or **Backspace** also leaves the settings.
 - **M** mutes and unmutes the sound, on any screen
 
 ## Settings
@@ -47,6 +52,17 @@ uv run pytest                 # tests (headless; no window opens)
 uv run ruff check .           # lint
 uv run ruff format .          # format
 ```
+
+### The web version
+
+```bash
+uv run --group web python tools/build_web.py       # builds into src/build/web
+uv run --group web python -m http.server -d src/build/web   # then open http://localhost:8000
+uv run --group web playwright install chromium     # once, for the browser test
+uv run --group web pytest -m web                   # builds it and plays it in a headless browser
+```
+
+The first load fetches pygbag's runtime from its CDN, so the browser needs a network connection. Publishing is the `pages` workflow, which runs on every change to `main` (and by hand from the Actions tab). One-time setup in the repository: **Settings → Pages → Source: GitHub Actions**.
 
 Code lives in `src/snake/`; see [AGENTS.md](AGENTS.md) for the layout and conventions, and [docs/ROADMAP.md](docs/ROADMAP.md) for what is planned.
 

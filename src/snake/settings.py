@@ -1,10 +1,8 @@
 """Player settings: difficulty and sound, saved between runs. No pygame."""
 
 import json
-import os
 from dataclasses import dataclass
 from enum import Enum
-from pathlib import Path
 
 VERSION = 1
 VOLUME_STEP = 10
@@ -97,21 +95,17 @@ class Settings:
         return settings
 
 
-def load_settings(path: Path | None) -> Settings:
-    """Settings from the file, or the defaults if there is no file or it is damaged."""
-    if path is None:
+def load_settings(store) -> Settings:
+    """Settings from a store, or the defaults if there is none or what it holds is damaged."""
+    if store is None:
         return Settings()
     try:
-        return Settings.from_dict(json.loads(Path(path).read_text(encoding="utf-8")))
-    except (OSError, ValueError):
+        return Settings.from_dict(json.loads(store.read() or ""))
+    except ValueError:
         return Settings()
 
 
-def save_settings(settings: Settings, path: Path | None) -> None:
-    """Save to the file by writing a temporary one and renaming it, so a crash can't leave half a file."""
-    if path is None:
-        return
-    path = Path(path)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(json.dumps(settings.to_dict()), encoding="utf-8")
-    os.replace(temporary, path)
+def save_settings(settings: Settings, store) -> None:
+    """Save to the store. A store that cannot be written to raises OSError."""
+    if store is not None:
+        store.write(json.dumps(settings.to_dict()))

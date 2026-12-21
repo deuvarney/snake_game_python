@@ -26,9 +26,12 @@ class Audio:
         if not enabled:
             return
         try:
-            self._start_mixer()
+            mixer_format = self._open_mixer()
+            if mixer_format is None:
+                return
+            rate, channels = mixer_format
             for name, (samples, volume) in synth.make_sounds(rng).items():
-                sound = pygame.mixer.Sound(buffer=synth.to_bytes(samples))
+                sound = pygame.mixer.Sound(buffer=synth.to_format(samples, rate, channels))
                 sound.set_volume(volume)
                 self.sounds[name] = sound
                 self._volumes[name] = volume
@@ -37,13 +40,18 @@ class Audio:
             self._volumes = {}
 
     @staticmethod
-    def _start_mixer() -> None:
-        """Make sure the mixer matches the format the sounds were made in."""
-        wanted = (synth.RATE, -16, 1)
+    def _open_mixer() -> tuple[int, int] | None:
+        """Use the mixer as it is, starting it if need be, and say its (rate, channels).
+
+        The sounds are converted to its format rather than the mixer being re-opened in ours:
+        in a browser, closing and re-opening the audio device sometimes stops the game's loop
+        for good. None if the mixer is not 16-bit, which is all the converter makes."""
+        if pygame.mixer.get_init() is None:
+            pygame.mixer.init()
         current = pygame.mixer.get_init()
-        if current is None or (current[0], current[1], current[2]) != wanted:
-            pygame.mixer.quit()
-            pygame.mixer.init(frequency=synth.RATE, size=-16, channels=1)
+        if current is None or current[1] != -16:
+            return None
+        return current[0], current[2]
 
     @property
     def available(self) -> bool:

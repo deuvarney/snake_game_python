@@ -1,4 +1,6 @@
+import math
 import random
+from array import array
 
 import pytest
 
@@ -81,3 +83,39 @@ def test_every_game_sound_exists_is_audible_and_not_too_long():
 
 def test_sounds_are_the_same_every_time():
     assert synth.make_sounds(random.Random(0)) == synth.make_sounds(random.Random(0))
+
+
+# --- converting to the mixer's format -------------------------------------------------------
+
+
+def test_the_same_rate_and_mono_changes_nothing():
+    samples = [0, 100, -100, 32767]
+    assert synth.to_format(samples, synth.RATE, 1) == synth.to_bytes(samples)
+
+
+def test_stereo_repeats_each_sample_for_each_channel():
+    out = array("h")
+    out.frombytes(synth.to_format([1, 2, 3], synth.RATE, 2))
+    assert list(out) == [1, 1, 2, 2, 3, 3]
+
+
+@pytest.mark.parametrize("rate", [11025, 44100, 48000])
+def test_resampling_keeps_the_duration_and_the_ends(rate):
+    samples = [round(1000 * math.sin(i / 7)) for i in range(2205)]  # 0.1 s
+    out = array("h")
+    out.frombytes(synth.to_format(samples, rate, 1))
+    assert len(out) == pytest.approx(0.1 * rate, abs=1)
+    assert out[0] == samples[0] and out[-1] == samples[-1]
+
+
+def test_resampling_interpolates_between_samples():
+    out = array("h")
+    out.frombytes(synth.to_format([0, 1000], synth.RATE * 2, 1))
+    assert out[0] == 0 and out[-1] == 1000
+    assert 0 < out[1] < 1000 and out[1] <= out[2]
+
+
+def test_a_single_sample_does_not_break_resampling():
+    out = array("h")
+    out.frombytes(synth.to_format([500], 44100, 1))
+    assert list(out) == [500, 500] or list(out) == [500]

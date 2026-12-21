@@ -35,7 +35,7 @@ def test_the_title_offers_play_and_settings_and_names_the_game():
 def test_after_losing_or_winning_you_can_play_again():
     lost, won = game_panel(Status.LOST), game_panel(Status.WON)
     assert (lost.tone, won.tone) == ("lose", "win")
-    assert lost.heading.startswith("You lost")
+    assert lost.heading == "Game over"
     assert won.heading == "You won!"
     for panel in (lost, won):
         assert ids(panel) == [PLAY, OPEN_SETTINGS]
@@ -100,3 +100,14 @@ def test_the_note_says_how_fast_the_difficulty_is():
 def test_the_note_warns_that_a_new_speed_waits_for_the_next_game_when_one_is_paused():
     assert "next game" not in settings_panel(Settings()).note
     assert "next game" in settings_panel(Settings(), in_game=True).note
+
+
+def test_the_game_over_and_won_panels_show_the_final_score():
+    lost, won = game_panel(Status.LOST, score=7), game_panel(Status.WON, score=107)
+    assert lost.heading == "Game over" and "7" in lost.note
+    assert won.heading == "You won!" and "107" in won.note
+
+
+def test_the_title_and_pause_panels_have_no_score_note():
+    assert game_panel(Status.READY, score=5).note is None
+    assert game_panel(Status.PAUSED, score=5).note is None

@@ -57,7 +57,7 @@ def test_a_font_is_loaded_once(fonts):
 def test_every_character_the_game_prints_has_a_glyph(fonts):
     words = (
         "Fake Snake Score 0123456789 Play again Settings Resume Main menu Paused You won! "
-        "You lost! :'\\( Difficulty Easy Regular Hard Expert Sound On Off Volume 80% Back "
+        "Game over Final score: You filled the whole board. Difficulty Easy Regular Hard Expert Sound On Off Volume 80% Back "
         "Move Select Change Pause Enter Esc P M Sound off . , : -"
     )
     for kind in ("display", "body"):
@@ -124,14 +124,36 @@ def test_top_panels_sit_at_the_top_and_centre_panels_in_the_middle(fonts, canvas
     assert top.centerx == centre.centerx == board.centerx
 
 
-def test_a_panel_does_not_change_size_when_a_value_changes(fonts, canvas, board):
-    sizes = {
-        ui.draw_panel(canvas, fonts, settings_panel(Settings(d, s, v)), board).size
-        for d in Difficulty
-        for s in (True, False)
-        for v in (0, 50, 100)
-    }
+def test_the_settings_page_never_changes_size_whatever_is_chosen(fonts, canvas, board):
+    """Changing a setting, or opening the page mid-game (which adds a note), must not make the
+    dialog grow or shrink."""
+    sizes, places = set(), set()
+    for d in Difficulty:
+        for s in (True, False):
+            for v in range(0, 101, 10):
+                for selected in range(4):
+                    for in_game in (False, True):
+                        panel = settings_panel(Settings(d, s, v), selected, in_game)
+                        sizes.add(ui.draw_panel(canvas, fonts, panel, board).size)
+                        places.add(tuple(ui.panel_layout(fonts, panel, board).rect))
     assert len(sizes) == 1
+    assert len(places) == 1  # and so it does not move either
+
+
+def test_the_longest_settings_note_fits_without_widening_the_panel(fonts):
+    longest = max(
+        fonts.text(
+            "body", c.SMALL_SIZE, settings_panel(Settings(d), 0, True).note, c.MUTED
+        ).get_width()
+        for d in Difficulty
+    )
+    assert longest <= settings_panel(Settings()).min_width - 2 * c.PANEL_PAD_X
+
+
+def test_rows_fill_the_panel_so_the_arrows_stay_inside_it(fonts, board):
+    layout = ui.panel_layout(fonts, settings_panel(Settings()), board)
+    for row in layout.rows:
+        assert layout.rect.left + c.PANEL_PAD_X == row.left
 
 
 def test_the_selected_row_is_drawn_as_a_green_button(fonts, board):
@@ -172,3 +194,56 @@ def test_every_key_in_the_hints_can_be_drawn(fonts):
 def test_draw_text_centres_on_the_point(fonts, canvas):
     rect = ui.draw_text(canvas, fonts, "display", 30, "Hello", c.TEXT, (300, 200))
     assert abs(rect.centerx - 300) <= 1 and abs(rect.centery - 200) <= 1
+
+
+# --- where things are, for the mouse -------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("name", "panel"), ALL_PANELS, ids=[n for n, _ in ALL_PANELS])
+def test_the_layout_agrees_with_drawing_and_its_rows_are_inside_the_panel(
+    name, panel, fonts, canvas, board
+):
+    layout = ui.panel_layout(fonts, panel, board)
+    assert layout.rect == ui.draw_panel(canvas, fonts, panel, board)
+    assert len(layout.rows) == len(layout.arrows) == len(panel.rows)
+    for row, area, arrows in zip(panel.rows, layout.rows, layout.arrows, strict=True):
+        assert layout.rect.contains(area)
+        assert (arrows is None) == (row.value is None)
+        if arrows:
+            assert area.contains(arrows[0]) and area.contains(arrows[1])
+            assert not arrows[0].colliderect(arrows[1])
+
+
+def test_the_rows_do_not_overlap(fonts, board):
+    rows = ui.panel_layout(fonts, settings_panel(Settings()), board).rows
+    for above, below in zip(rows, rows[1:], strict=False):
+        assert above.bottom <= below.top
+
+
+def test_the_highlighted_row_is_drawn_where_the_layout_says(fonts, board):
+    surface = pygame.Surface(c.SCREEN_SIZE)
+    panel = game_panel(Status.READY, 1)
+    layout = ui.panel_layout(fonts, panel, board)
+    ui.draw_panel(surface, fonts, panel, board)
+    spot = layout.rows[1].inflate(-200, -20).midleft  # inside the pill, left of its text
+    colour = surface.get_at(spot)
+    assert colour.g > 150 and colour.g > colour.r + 60
+
+
+def test_the_menu_button_stays_inside_the_score_bar():
+    button = pygame.Rect(c.MENU_BUTTON)
+    assert pygame.Rect(0, 0, c.SCREEN_WIDTH, c.HUD_HEIGHT).contains(button.move(0, 3))
+    assert button.right <= c.SCREEN_WIDTH - c.MARGIN
+
+
+@pytest.mark.parametrize("state", ["menu", "close"])
+@pytest.mark.parametrize("hot", [False, True])
+def test_the_menu_button_draws_in_each_state(state, hot, canvas):
+    canvas.fill((0, 0, 0))
+    ui.draw_menu_button(canvas, state, hot)
+    assert canvas.get_at(pygame.Rect(c.MENU_BUTTON).topleft + pygame.Vector2(10, 10)) != (
+        0,
+        0,
+        0,
+        255,
+    )
