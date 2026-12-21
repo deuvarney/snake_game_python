@@ -27,7 +27,17 @@ TURN_BUFFER_SIZE = 2
 class Status(Enum):
     READY = "ready"
     PLAYING = "playing"
+    PAUSED = "paused"
     LOST = "lost"
+    WON = "won"
+
+
+class Event(Enum):
+    """Things that happen during a move, for the sound and effects to react to."""
+
+    TURNED = "turned"
+    ATE = "ate"
+    DIED = "died"
     WON = "won"
 
 
@@ -69,6 +79,7 @@ class Game:
         self.turns: deque[Direction] = deque()  # turns waiting for the next move
         self.score = 0
         self.status = Status.READY
+        self.events: list[Event] = []
         self.food: Position | None = self._random_free_cell()
 
     def start(self) -> None:
@@ -83,6 +94,29 @@ class Game:
     @property
     def running(self) -> bool:
         return self.status is Status.PLAYING
+
+    @property
+    def paused(self) -> bool:
+        return self.status is Status.PAUSED
+
+    def pause(self) -> None:
+        if self.status is Status.PLAYING:
+            self.status = Status.PAUSED
+
+    def resume(self) -> None:
+        if self.status is Status.PAUSED:
+            self.status = Status.PLAYING
+
+    def toggle_pause(self) -> None:
+        if self.status is Status.PLAYING:
+            self.pause()
+        else:
+            self.resume()
+
+    def take_events(self) -> list[Event]:
+        """The events since this was last called, oldest first."""
+        events, self.events = self.events, []
+        return events
 
     def steer(self, direction: Direction) -> None:
         """Queue a turn, to be made on a following move.
@@ -106,6 +140,7 @@ class Game:
             return
         if self.turns:
             self.direction = self.turns.popleft()
+            self.events.append(Event.TURNED)
         dx, dy = self.direction.value
         x, y = self.head
         target = (x + dx, y + dy)
@@ -116,6 +151,7 @@ class Game:
         blocked = self.snake if tail_stays else self.snake[:-1]
         if not self.grid.contains(target) or target in blocked:
             self.status = Status.LOST
+            self.events.append(Event.DIED)
             return
 
         self.previous_snake = list(self.snake)
@@ -133,10 +169,12 @@ class Game:
 
         self.score += 1
         self.last_eaten = target
+        self.events.append(Event.ATE)
         self.meals.insert(0, 0)
         # The snake will fill every cell once this meal has been digested, so that is a win.
         if len(self.snake) + len(self.meals) >= self.grid.columns * self.grid.rows:
             self.status = Status.WON
+            self.events.append(Event.WON)
         else:
             self.food = self.rng.choice(self._free_cells())
 

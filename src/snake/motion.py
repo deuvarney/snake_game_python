@@ -151,3 +151,19 @@ def bulge_scales(
             swell = max(swell, strength * math.exp(-(((d - meal) / width) ** 2)))
         scales.append(1 + size * swell)
     return scales
+
+
+def trim_path(points: Sequence[Point], keep: float) -> list[Point]:
+    """The first `keep` of the path's length, counted from its start (the head)."""
+    if keep >= sum(math.dist(a, b) for a, b in zip(points, points[1:], strict=False)):
+        return list(points)
+    out = [points[0]]
+    walked = 0.0
+    for a, b in zip(points, points[1:], strict=False):
+        length = math.dist(a, b)
+        if walked + length >= keep:
+            out.append(_lerp(a, b, (keep - walked) / length) if length else a)
+            return out
+        out.append(b)
+        walked += length
+    return out

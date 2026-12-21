@@ -18,7 +18,9 @@ from snake.motion import (
     resample,
     smooth,
     snake_path,
+    trim_path,
 )
+from snake.particles import Particles
 from snake.sprites import make_apple, make_blob_shadow, make_board
 
 Layers = list[tuple[float, float, c.Colour]]
@@ -28,10 +30,20 @@ class Renderer:
     def __init__(
         self, screen: pygame.Surface, rects: list[list[Rect]], rng: random.Random | None = None
     ):
-        self.screen = screen
-        self.face = Face(rng)  # cosmetic randomness, kept apart from the game's
+        self.target = screen  # the window
+        self.screen = pygame.Surface(
+            screen.get_size()
+        )  # the picture is built here, then shaken onto the window
+        self.rng = rng or random.Random()  # cosmetic randomness, kept apart from the game's
+        self.face = Face(random.Random(self.rng.random()))
+        self.particles = Particles(random.Random(self.rng.random()))
         self._last_now_ms: int | None = None
+        self._clock_ms = 0.0
         self._last_score = 0
+        self._last_status = Status.READY
+        self._bursts: list[tuple[int, int]] = []  # eaten apples waiting to burst
+        self._death_ms: float | None = None
+        self._shake_ms = 0.0
         self.rects = rects
         self._dt_ms = 0
         self.centres_x = [left + w / 2 for left, _, w, _ in rects[0]]
@@ -43,6 +55,7 @@ class Renderer:
         self.hud_font = pygame.font.Font(None, c.HUD_FONT_SIZE)
         self.prompt_font = pygame.font.Font(None, c.PROMPT_FONT_SIZE)
         self.result_font = pygame.font.Font(None, c.RESULT_FONT_SIZE)
+        self.hint_font = pygame.font.Font(None, c.HINT_FONT_SIZE)
 
     # --- coordinates ---------------------------------------------------------------
 
@@ -66,7 +79,7 @@ class Renderer:
 
     # --- drawing -------------------------------------------------------------------
 
-    def draw(self, game: Game, progress: float = 1.0, now_ms: int = 0) -> None:
+    def draw(self, game: Game, progress: float = 1.0, now_ms: int = 0, muted: bool = False) -> None:
         """Draw everything.
 
         progress is how far through the current move the snake is, 0 to 1; now_ms is the
@@ -75,12 +88,84 @@ class Renderer:
         dt = 0 if self._last_now_ms is None else now_ms - self._last_now_ms
         self._last_now_ms = now_ms
         self._dt_ms = min(max(dt, 0), c.FACE_MAX_DT_MS)
+        self._clock_ms += self._dt_ms
+
+        self._track_effects(game, progress)
+        self.particles.update(self._dt_ms)
+
         self.screen.blit(self.board, (0, 0))
-        self._draw_hud(game)
+        self._draw_hud(game, muted)
         self._draw_food(game, progress, now_ms)
         self._draw_snake(game, progress)
+        self._draw_particles()
+        if game.paused:
+            self._dim()
         self._draw_message(game)
+
+        self.target.fill(c.FRAME_EDGE)
+        self.target.blit(self.screen, self._shake_offset())
         pygame.display.update()
+
+    # --- effects -------------------------------------------------------------------
+
+    def _track_effects(self, game: Game, progress: float) -> None:
+        """Notice what has happened since the last frame and start the effects for it."""
+        status = game.status
+        if status is not self._last_status:
+            head = self._pixels((game.head[0] + 0.5, game.head[1] + 0.5))
+            if status is Status.LOST:
+                self._death_ms = 0.0
+                self._shake_ms = c.DEATH_SHAKE_MS
+                self.particles.burst(*head, c.SNAKE_BITS, c.DEATH_PARTICLES, speed=(60, 200))
+            elif status is Status.WON:
+                self.particles.burst(*head, c.CONFETTI, c.WIN_PARTICLES, speed=(80, 260), lift=160)
+            elif (
+                status in (Status.PLAYING, Status.READY) and self._last_status is not Status.PAUSED
+            ):
+                self._death_ms = None  # a new game
+                self._bursts = []
+                self.particles.clear()
+            self._last_status = status
+
+        if game.score < self._last_score:
+            self._last_score = game.score  # a new game
+        if game.score > self._last_score and game.running and game.last_eaten is not None:
+            self.face.flick()  # a lick of the lips after eating
+            self._bursts.append(game.last_eaten)
+        self._last_score = game.score
+
+        # An eaten apple bursts as the head arrives, a little before the end of the move.
+        if self._bursts and (progress >= c.BURST_AT_PROGRESS or not game.running):
+            for position in self._bursts:
+                x, y = self._cell_centre(position)
+                self.particles.burst(x, y, c.APPLE_BITS, c.EAT_PARTICLES, lift=90)
+            self._bursts = []
+
+        if self._death_ms is not None and game.status is Status.LOST:
+            self._death_ms += self._dt_ms
+        self._shake_ms = max(0.0, self._shake_ms - self._dt_ms)
+
+    def _shake_offset(self) -> tuple[int, int]:
+        if self._shake_ms <= 0:
+            return (0, 0)
+        amount = c.DEATH_SHAKE_PX * self._shake_ms / c.DEATH_SHAKE_MS
+        t = self._clock_ms
+        return (round(math.sin(t * 0.09) * amount), round(math.cos(t * 0.071) * amount))
+
+    def _draw_particles(self) -> None:
+        for p in self.particles.items:
+            r = p.radius
+            if r < 0.8:
+                continue
+            pygame.draw.circle(self.screen, p.colour, (p.x, p.y), r)
+            if r > 2.5:  # a highlight, so the bits look round and lit
+                light = tuple(min(255, v + 70) for v in p.colour)
+                pygame.draw.circle(self.screen, light, (p.x - r * 0.3, p.y - r * 0.35), r * 0.38)
+
+    def _dim(self) -> None:
+        shade = pygame.Surface(self.screen.get_size(), pygame.SRCALPHA)
+        shade.fill((0, 10, 14, c.PAUSE_DIM))
+        self.screen.blit(shade, (0, 0))
 
     def _text(self, font, text, colour, centre, shadow=True):
         if shadow:
@@ -91,10 +176,18 @@ class Renderer:
         self.screen.blit(surface, rect)
         return rect
 
-    def _draw_hud(self, game: Game) -> None:
+    def _draw_hud(self, game: Game, muted: bool) -> None:
         self._text(
             self.hud_font, f"Score  {game.score}", c.WHITE, (c.SCREEN_WIDTH // 2, c.HUD_HEIGHT // 2)
         )
+        if muted:
+            self._text(
+                self.hint_font,
+                "Sound off",
+                c.HINT_TEXT,
+                (c.SCREEN_WIDTH - c.MARGIN - 40, c.HUD_HEIGHT // 2),
+                shadow=False,
+            )
 
     def _blit_sprite(
         self, sprite: pygame.Surface, centre: tuple[float, float], scale: float
@@ -144,6 +237,20 @@ class Renderer:
 
     def _draw_snake(self, game: Game, progress: float) -> None:
         path = smooth(snake_path(game.previous_snake, game.snake, progress, game.grew))
+        flash = 0.0
+        if self._death_ms is not None:
+            # The snake flashes, then falls away from the tail, leaving puffs behind.
+            flash = max(0.0, 1 - self._death_ms / c.DEATH_FLASH_MS)
+            fade = min(max((self._death_ms - c.DEATH_DELAY_MS) / c.DEATH_FADE_MS, 0.0), 1.0)
+            if fade >= 1:
+                return
+            if fade > 0:
+                total = sum(math.dist(a, b) for a, b in zip(path, path[1:], strict=False))
+                path = trim_path(path, total * (1 - fade**1.4))
+                x, y = self._pixels(path[-1])
+                self.particles.burst(
+                    x, y, c.SNAKE_BITS, 2, speed=(15, 70), life_ms=(250, 450), size=(2.5, 5.0)
+                )
         cells = resample(path, c.PATH_SPACING)
         body = [self._pixels(p) for p in cells]
         scale = c.SUPERSAMPLE
@@ -193,9 +300,6 @@ class Renderer:
         to_food = None
         if game.food is not None:
             to_food = (game.food[0] + 0.5 - path[0][0], game.food[1] + 0.5 - path[0][1])
-        if game.score > self._last_score and game.running:
-            self.face.flick()  # a lick of the lips after eating
-        self._last_score = game.score
         self.face.update(self._dt_ms, facing, to_food)
 
         head = body[0]
@@ -204,7 +308,10 @@ class Renderer:
         self._draw_mouth(layer, head, facing, origin)
         self._draw_eyes(layer, head, facing, origin)
 
-        self.screen.blit(pygame.transform.smoothscale(layer, area.size), area.topleft)
+        picture = pygame.transform.smoothscale(layer, area.size)
+        if flash > 0:
+            picture.fill((int(210 * flash),) * 3, special_flags=pygame.BLEND_RGB_ADD)
+        self.screen.blit(picture, area.topleft)
 
     @staticmethod
     def _ellipse(layer, colour, centre, forward, semi_forward, semi_side, scale, origin, steps=24):
@@ -277,6 +384,15 @@ class Renderer:
             origin,
         )
 
+    @staticmethod
+    def _draw_cross(layer, centre, size, origin) -> None:
+        scale = c.SUPERSAMPLE
+        cx, cy = (centre[0] - origin[0]) * scale, (centre[1] - origin[1]) * scale
+        d = size * scale * 0.7
+        width = max(2, round(2.2 * scale))
+        pygame.draw.line(layer, c.PUPIL, (cx - d, cy - d), (cx + d, cy + d), width)
+        pygame.draw.line(layer, c.PUPIL, (cx - d, cy + d), (cx + d, cy - d), width)
+
     def _draw_eyes(self, layer, head, facing, origin) -> None:
         scale = c.SUPERSAMPLE
         r = c.HEAD_RADIUS
@@ -302,7 +418,9 @@ class Renderer:
                 origin,
             )
             self._ellipse(layer, c.EYE_WHITE, centre, facing, eye_r * squash, eye_r, scale, origin)
-            if blink < 0.85:
+            if self._death_ms is not None:
+                self._draw_cross(layer, centre, eye_r * 0.8, origin)
+            elif blink < 0.85:
                 travel = r * c.PUPIL_TRAVEL
                 pupil = (centre[0] + look[0] * travel, centre[1] + look[1] * travel)
                 self._ellipse(
@@ -336,15 +454,28 @@ class Renderer:
             )
 
     def _draw_message(self, game: Game) -> None:
-        """A panel over the middle of the board before the game and after it ends."""
+        """A panel over the board before the game, while paused, and after it ends."""
         if game.running:
             return
+        if (
+            game.status is Status.LOST
+            and self._death_ms is not None
+            and self._death_ms < c.PANEL_DELAY_MS
+        ):
+            return  # let the death animation play first
         lines = []
-        if game.status is Status.WON:
-            lines.append((self.result_font, "You won!", c.WIN_TEXT))
-        elif game.status is Status.LOST:
-            lines.append((self.result_font, r"You lost! :'\(", c.LOSE_TEXT))
-        lines.append((self.prompt_font, "Press [Enter] to start the game", c.WHITE))
+        if game.status is Status.PAUSED:
+            lines.append((self.result_font, "Paused", c.WHITE))
+            lines.append((self.prompt_font, "Press [P] or [Esc] to resume", c.WHITE))
+        else:
+            if game.status is Status.WON:
+                lines.append((self.result_font, "You won!", c.WIN_TEXT))
+            elif game.status is Status.LOST:
+                lines.append((self.result_font, r"You lost! :'\(", c.LOSE_TEXT))
+            else:
+                lines.append((self.result_font, c.CAPTION, c.WHITE))
+            lines.append((self.prompt_font, "Press [Enter] to start the game", c.WHITE))
+        lines.append((self.hint_font, "Arrows steer   P pauses   M mutes", c.HINT_TEXT))
 
         gap = 6
         height = sum(f.get_height() for f, _, _ in lines) + gap * (len(lines) - 1) + 40
@@ -361,5 +492,11 @@ class Renderer:
 
         y = rect.top + 20
         for font, text, colour in lines:
-            self._text(font, text, colour, (rect.centerx, y + font.get_height() // 2))
+            self._text(
+                font,
+                text,
+                colour,
+                (rect.centerx, y + font.get_height() // 2),
+                shadow=font is not self.hint_font,
+            )
             y += font.get_height() + gap

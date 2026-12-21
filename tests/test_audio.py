@@ -1,0 +1,82 @@
+import pygame
+import pytest
+
+from snake import synth
+from snake.audio import Audio
+from snake.game import Event
+
+
+@pytest.fixture
+def played(monkeypatch):
+    """Record which sounds Audio.play is asked for."""
+    log = []
+    monkeypatch.setattr(Audio, "play", lambda self, name: log.append(name))
+    return log
+
+
+def test_every_sound_is_loaded_and_the_mixer_matches_the_samples():
+    audio = Audio()
+    assert audio.available
+    assert set(audio.sounds) == {"eat", "turn", "die", "win", "pause"}
+    freq, size, channels = pygame.mixer.get_init()
+    assert (freq, size, channels) == (synth.RATE, -16, 1)
+
+
+def test_a_sound_lasts_as_long_as_it_was_made_to():
+    audio = Audio()
+    samples, _ = synth.make_sounds()["eat"]
+    assert audio.sounds["eat"].get_length() == pytest.approx(len(samples) / synth.RATE, abs=0.01)
+
+
+def test_playing_works_and_unknown_names_are_ignored():
+    audio = Audio()
+    audio.play("eat")
+    audio.play("no such sound")
+
+
+def test_a_muted_audio_plays_nothing():
+    plays = []
+
+    class FakeSound:
+        def play(self):
+            plays.append(1)
+
+    audio = Audio(enabled=False)
+    audio.sounds = {"eat": FakeSound()}
+    audio.play("eat")
+    assert plays == [1]
+    assert audio.toggle_mute() is True
+    audio.play("eat")
+    assert plays == [1]
+    assert audio.toggle_mute() is False
+    audio.play("eat")
+    assert plays == [1, 1]
+
+
+def test_audio_can_be_switched_off_altogether():
+    audio = Audio(enabled=False)
+    assert not audio.available
+    audio.play("eat")
+    audio.toggle_mute()
+
+
+def test_events_map_to_their_sounds(played):
+    Audio(enabled=False).play_events([Event.TURNED, Event.ATE, Event.DIED])
+    assert played == ["turn", "eat", "die"]
+
+
+def test_winning_drowns_out_the_eating_that_led_to_it(played):
+    Audio(enabled=False).play_events([Event.ATE, Event.WON])
+    assert played == ["win"]
+
+
+def test_a_missing_audio_device_means_silence_not_a_crash(monkeypatch):
+    def broken(*a, **k):
+        raise pygame.error("no audio device")
+
+    monkeypatch.setattr(pygame.mixer, "init", broken)
+    monkeypatch.setattr(pygame.mixer, "get_init", lambda: None)
+    monkeypatch.setattr(pygame.mixer, "quit", lambda: None)
+    audio = Audio()
+    assert not audio.available
+    audio.play("eat")

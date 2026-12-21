@@ -5,7 +5,7 @@ import random
 import pytest
 
 from snake import constants as c
-from snake.game import Direction, Game, Status
+from snake.game import Direction, Event, Game, Status
 
 
 def move(game, direction):
@@ -322,3 +322,97 @@ def test_eating_with_room_left_for_the_snake_to_grow_does_not_win_yet(game, grid
     assert game.status is Status.PLAYING
     assert game.meals == [0]
     assert game.food in {spare, tail}  # the free cells: the spare one and the tail's, just left
+
+
+# --- pausing ---------------------------------------------------------------------------------
+
+
+def test_pausing_stops_the_snake_and_resuming_carries_on(game):
+    game.pause()
+    assert game.status is Status.PAUSED
+    assert game.paused and not game.running
+    game.step()
+    assert game.head == (6, 4)
+    game.resume()
+    assert game.running
+    game.step()
+    assert game.head == (7, 4)
+
+
+def test_toggle_pause_goes_both_ways(game):
+    game.toggle_pause()
+    assert game.paused
+    game.toggle_pause()
+    assert game.running
+
+
+def test_only_a_game_in_progress_can_be_paused_or_resumed(grid):
+    fresh = Game(grid, c.START_POSITION, random.Random(1))
+    fresh.pause()
+    assert fresh.status is Status.READY
+    fresh.resume()
+    assert fresh.status is Status.READY
+    fresh.status = Status.LOST
+    fresh.toggle_pause()
+    assert fresh.status is Status.LOST
+
+
+def test_turns_are_ignored_while_paused(game):
+    game.pause()
+    game.steer(Direction.UP)
+    assert not game.turns
+
+
+def test_a_queued_turn_survives_a_pause(game):
+    game.steer(Direction.UP)
+    game.pause()
+    game.resume()
+    game.step()
+    assert game.head == (6, 3)
+
+
+# --- events, for sound and effects -----------------------------------------------------------
+
+
+def test_a_quiet_move_has_no_events(game):
+    game.food = (0, 8)
+    game.step()
+    assert game.take_events() == []
+
+
+def test_turning_eating_dying_and_winning_are_reported(game, grid):
+    game.food = (0, 8)
+    game.steer(Direction.UP)
+    game.step()
+    assert game.take_events() == [Event.TURNED]
+
+    game.food = (6, 2)
+    game.step()
+    assert game.take_events() == [Event.ATE]
+
+    game.snake = [(6, 0)]
+    game.food = (0, 8)
+    game.step()  # off the top
+    assert game.take_events() == [Event.DIED]
+
+    game.start()
+    cells = [p for p in grid.positions() if p not in {(10, 8), (11, 8)}]
+    game.snake = [(10, 8), *cells]
+    game.food = (11, 8)
+    game.steer(Direction.RIGHT)
+    game.step()
+    assert game.take_events() == [Event.ATE, Event.WON]
+
+
+def test_events_are_handed_over_once(game):
+    game.food = (7, 4)
+    game.step()
+    assert game.take_events() == [Event.ATE]
+    assert game.take_events() == []
+
+
+def test_a_new_game_forgets_old_events(game):
+    game.food = (7, 4)
+    game.step()
+    game.start()
+    assert game.take_events() == []
