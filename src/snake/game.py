@@ -74,7 +74,9 @@ class Game:
         x, y = self.head
         target = (x + dx, y + dy)
 
-        if not self.grid.contains(target) or target in self.snake:
+        # The tail cell is free to enter: the tail moves on unless the snake is eating,
+        # and food is never on the snake.
+        if not self.grid.contains(target) or target in self.snake[:-1]:
             self.status = Status.LOST
             return
 

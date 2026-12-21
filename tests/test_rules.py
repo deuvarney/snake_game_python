@@ -127,3 +127,12 @@ def test_rules_and_layout_do_not_import_pygame():
         [sys.executable, "-c", code], capture_output=True, env={"PYTHONPATH": "src"}
     )
     assert result.returncode == 0
+
+
+def test_snake_may_move_into_the_cell_its_tail_is_leaving(game):
+    # Head at (6, 4) chasing its own tail at (5, 4) round a 2x2 block.
+    game.snake = [(6, 4), (6, 5), (5, 5), (5, 4)]
+    game.food = (0, 0)
+    move(game, Direction.LEFT)
+    assert game.status is Status.PLAYING
+    assert game.snake == [(5, 4), (6, 4), (6, 5), (5, 5)]
