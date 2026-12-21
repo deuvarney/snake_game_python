@@ -5,6 +5,7 @@ import pygame
 from snake import constants as c
 from snake.game import Game, Status
 from snake.layout import Point, Rect
+from snake.motion import resample, smooth, snake_path
 
 
 class Renderer:
@@ -17,6 +18,8 @@ class Renderer:
         self.screen = screen
         self.rects = rects
         self.lines = lines
+        self.centres_x = [left + w / 2 for left, _, w, _ in rects[0]]
+        self.centres_y = [row[0][1] + row[0][3] / 2 for row in rects]
         self.score_font = pygame.font.Font(None, c.SCORE_FONT_SIZE)
         self.prompt_font = pygame.font.Font(None, c.PROMPT_FONT_SIZE)
         self.result_font = pygame.font.Font(None, c.RESULT_FONT_SIZE)
@@ -25,16 +28,33 @@ class Renderer:
         x, y = position
         return self.rects[y][x]
 
-    def draw(self, game: Game) -> None:
+    @staticmethod
+    def _along(centres: list[float], index: float) -> float:
+        """Pixel position for a fractional cell index, between neighbouring cell centres."""
+        index = min(max(index, 0.0), len(centres) - 1.0)
+        i = min(int(index), len(centres) - 2)
+        return centres[i] + (centres[i + 1] - centres[i]) * (index - i)
+
+    def _pixels(self, point: tuple[float, float]) -> tuple[float, float]:
+        """Pixel position of a point given in cells (a cell's centre is column + 0.5)."""
+        return (
+            self._along(self.centres_x, point[0] - 0.5),
+            self._along(self.centres_y, point[1] - 0.5),
+        )
+
+    def draw(self, game: Game, progress: float = 1.0) -> None:
+        """Draw everything. progress is how far through the current move the snake is, 0 to 1."""
         screen = self.screen
         screen.fill(c.TEAL)
 
         for start, end in self.lines:
             pygame.draw.line(screen, c.BLACK, start, end, c.LINE_WIDTH)
 
-        for index, cell in enumerate(game.snake):
-            colour = c.SNAKE_HEAD if index == 0 else c.GREEN
-            pygame.draw.rect(screen, colour, self._rect(cell))
+        path = snake_path(game.previous_snake, game.snake, progress, game.grew)
+        body = [self._pixels(p) for p in resample(smooth(path), c.PATH_SPACING)]
+        for point in reversed(body):  # tail first, so the head ends up on top
+            pygame.draw.circle(screen, c.GREEN, point, c.BODY_RADIUS)
+        pygame.draw.circle(screen, c.SNAKE_HEAD, body[0], c.BODY_RADIUS)
 
         if game.food is not None:
             pygame.draw.rect(screen, c.FOOD, self._rect(game.food))

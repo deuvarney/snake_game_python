@@ -1,0 +1,78 @@
+"""Smooth snake motion between whole-cell moves. Plain maths; no pygame.
+
+Coordinates here are in cells, with a cell's centre at (column + 0.5, row + 0.5).
+"""
+
+from collections.abc import Sequence
+
+from snake.game import Position
+
+Point = tuple[float, float]
+
+
+def _centre(position: Position) -> Point:
+    x, y = position
+    return (x + 0.5, y + 0.5)
+
+
+def _lerp(a: Point, b: Point, t: float) -> Point:
+    return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+
+
+def snake_path(
+    previous: Sequence[Position],
+    current: Sequence[Position],
+    progress: float,
+    grew: bool,
+) -> list[Point]:
+    """The snake's centre line, head first, part-way through a move.
+
+    previous and current are the snake before and after the move. progress runs from
+    0 (the head is still at its old cell) to 1 (the head has arrived). The head slides
+    into its new cell. The tail slides forward too, unless the snake grew, in which
+    case it stays put and the snake gets longer.
+    """
+    progress = min(max(progress, 0.0), 1.0)
+    points = [_centre(current[0]), *(_centre(p) for p in previous)]
+    head = _lerp(points[1], points[0], progress)
+    tail = points[-1] if grew else _lerp(points[-1], points[-2], progress)
+    points[0] = head
+    points[-1] = tail
+    # At the ends of a move the head or tail sits exactly on its neighbour; drop the repeat.
+    return [p for i, p in enumerate(points) if i == 0 or p != points[i - 1]]
+
+
+def smooth(points: Sequence[Point], rounds: int = 2) -> list[Point]:
+    """Round off the corners of a path by cutting them (Chaikin's algorithm).
+
+    The first and last points stay where they are.
+    """
+    result = list(points)
+    for _ in range(rounds):
+        if len(result) < 3:
+            break
+        cut = [result[0]]
+        for a, b in zip(result, result[1:], strict=False):
+            cut.append(_lerp(a, b, 0.25))
+            cut.append(_lerp(a, b, 0.75))
+        cut.append(result[-1])
+        result = cut
+    return result
+
+
+def resample(points: Sequence[Point], spacing: float) -> list[Point]:
+    """Points along the path, `spacing` apart, including both ends."""
+    out = [points[0]]
+    carried = 0.0  # distance covered since the last emitted point
+    for a, b in zip(points, points[1:], strict=False):
+        length = ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) ** 0.5
+        if length == 0:
+            continue
+        travelled = spacing - carried
+        while travelled <= length:
+            out.append(_lerp(a, b, travelled / length))
+            travelled += spacing
+        carried = length - (travelled - spacing)
+    if out[-1] != points[-1]:
+        out.append(points[-1])
+    return out

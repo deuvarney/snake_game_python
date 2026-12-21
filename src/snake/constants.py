@@ -10,7 +10,11 @@ CAPTION = "Fake Snake"
 
 # Timing
 FPS = 60
-MOVE_INTERVAL_MS = 500
+MOVE_INTERVAL_MS = 250  # one cell per move; the snake slides between cells in this time
+
+# Snake drawing
+BODY_RADIUS = 20  # pixels
+PATH_SPACING = 0.08  # cells between the circles the body is drawn from
 
 # Rules
 START_POSITION = (6, 4)

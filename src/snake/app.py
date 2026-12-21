@@ -7,8 +7,6 @@ from snake.game import Direction, Game, Grid
 from snake.layout import cell_rects, grid_lines
 from snake.render import Renderer
 
-MOVE_SNAKE_EVENT = pygame.USEREVENT + 1
-
 KEY_DIRECTIONS = {
     pygame.K_UP: Direction.UP,
     pygame.K_DOWN: Direction.DOWN,
@@ -28,41 +26,45 @@ class App:
         lines = grid_lines(c.SCREEN_SIZE, c.LINE_WIDTH, c.CELL_SIZE)
         self.game = Game(Grid(columns=len(rects[0]), rows=len(rects)), c.START_POSITION)
         self.renderer = Renderer(self.screen, rects, lines)
+        self.elapsed_ms = 0  # time since the last move
 
     def run(self) -> None:
+        dt = 0
         while True:
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     return
                 self.handle(event)
 
-            self.renderer.draw(self.game)
-            self.clock.tick(c.FPS)
+            self.update(dt)
+            self.renderer.draw(self.game, self.progress)
+            # After a long stall (a dragged window, say) move at most once, not in a burst.
+            dt = min(self.clock.tick(c.FPS), c.MOVE_INTERVAL_MS)
 
     def handle(self, event: pygame.event.Event) -> None:
-        game = self.game
-        if event.type == pygame.KEYDOWN:
-            if event.key in KEY_DIRECTIONS:
-                game.steer(KEY_DIRECTIONS[event.key])
-            elif event.key == pygame.K_RETURN and not game.running:
-                game.start()
-                self._start_timer()
+        if event.type != pygame.KEYDOWN:
+            return
+        if event.key in KEY_DIRECTIONS:
+            self.game.steer(KEY_DIRECTIONS[event.key])
+        elif event.key == pygame.K_RETURN and not self.game.running:
+            self.game.start()
+            self.elapsed_ms = 0
 
-            # A direction key moves the snake straight away and restarts the timer.
-            if game.running and event.key in KEY_DIRECTIONS:
-                self._start_timer()
-                game.step()
-        elif event.type == MOVE_SNAKE_EVENT and game.running:
-            game.step()
+    def update(self, dt_ms: int) -> None:
+        """Advance time, making a move each time a full interval has passed."""
+        if not self.game.running:
+            return
+        self.elapsed_ms += dt_ms
+        while self.elapsed_ms >= c.MOVE_INTERVAL_MS and self.game.running:
+            self.game.step()
+            self.elapsed_ms -= c.MOVE_INTERVAL_MS
 
-        if not game.running:
-            self._stop_timer()
-
-    def _start_timer(self) -> None:
-        pygame.time.set_timer(MOVE_SNAKE_EVENT, c.MOVE_INTERVAL_MS)
-
-    def _stop_timer(self) -> None:
-        pygame.time.set_timer(MOVE_SNAKE_EVENT, 0)
+    @property
+    def progress(self) -> float:
+        """How far through the current move the snake is, from 0 to 1."""
+        if not self.game.running:
+            return 1.0
+        return self.elapsed_ms / c.MOVE_INTERVAL_MS
 
 
 def main() -> None:

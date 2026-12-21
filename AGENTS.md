@@ -20,8 +20,9 @@ CI (`.github/workflows/test.yml`) runs `ruff check`, `ruff format --check` and `
 src/main.py            entry point only
 src/snake/game.py      rules: Grid, Game, Direction, Status. Must not import pygame.
 src/snake/layout.py    pixel geometry of the board (plain tuples). Must not import pygame.
+src/snake/motion.py    smooth movement between cells: path, corner rounding, resampling. No pygame.
 src/snake/render.py    drawing
-src/snake/app.py       window, input handling, main loop, move timer
+src/snake/app.py       window, input handling, main loop, fixed-timestep clock
 src/snake/constants.py tuning values: sizes, timing, colours, text positions
 tests/                 conftest.py selects the dummy SDL drivers before pygame loads
 docs/ROADMAP.md        what is built and what is planned
@@ -30,9 +31,12 @@ docs/ROADMAP.md        what is built and what is planned
 ## Things to know
 
 - Positions are `(column, row)` tuples. `layout.cell_rects(...)[row][column]` gives the pixel rect.
-- The snake moves on a pygame timer (`MOVE_SNAKE_EVENT`, every `MOVE_INTERVAL_MS`). An arrow key also steps the snake at once and restarts the timer. That is deliberate current behaviour, not an accident (see the roadmap).
+- Rules tick on a fixed timestep: `App.update(dt)` makes a move each time `MOVE_INTERVAL_MS` has passed, and drawing happens every frame with `progress` (0 to 1) through the current move. There are no pygame timers.
+- `Game.steer()` only queues a turn (two at most); `Game.step()` makes it. Turns straight back are ignored unless the snake is one cell. Nothing moves the snake except `step()`.
+- `Game` keeps `previous_snake` and `grew` from the last move so the renderer can slide between the two states (`motion.snake_path`). Anything new that changes the snake must keep these right.
+- Motion and animation maths goes in pure modules with unit tests; `render.py` only draws what they return.
 - The last grid column and row are narrower than the rest (44 and 46 px against 49). `layout.py` reproduces the original grid exactly.
-- `pygame.time.set_timer` is not available in pygbag, so a web build needs a frame-counting timer first.
+- The fixed-timestep loop avoids `pygame.time.set_timer`, which pygbag lacks, so it suits a future web build.
 - A test checks that `snake.game` and `snake.layout` import without pygame. Keep it that way.
 
 ## Conventions
