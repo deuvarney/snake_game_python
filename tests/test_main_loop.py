@@ -28,7 +28,9 @@ def play(m, monkeypatch):
             script += [[], batch]  # [drain loop, input loop]
         script += [[], [pygame.event.Event(pygame.QUIT)]]
         calls = iter(script)
-        monkeypatch.setattr(pygame.event, "get", lambda *a, **k: next(calls, [pygame.event.Event(pygame.QUIT)]))
+        monkeypatch.setattr(
+            pygame.event, "get", lambda *a, **k: next(calls, [pygame.event.Event(pygame.QUIT)])
+        )
         m.main()
         games[0].stop_snake_position_timer()
         return games[0]
