@@ -19,10 +19,12 @@ uv run python src/main.py
 ## Controls
 
 - **Mouse or touch**: click a menu row to choose it, and the arrows on a setting to change it. The button at the top right opens the pause menu, and closes menus again.
+- **Touch**: swipe anywhere on the board to turn (one drag can turn more than once), or use the on-screen arrows in the bottom right corner. Which one is a setting; by default a swipe steers as soon as a touch screen is detected.
 - **Arrow keys** move around the menus, and steer the snake while you play. The turn happens on the snake's next move; up to two quick turns are remembered.
 - **Enter** or **Space** chooses the highlighted menu item (Play, Play again, Resume, Settings...)
 - **P** or **Esc** pauses and resumes (the game also pauses when you switch away from the window). After choosing Resume the game counts 3, 2, 1 before the snake moves, so you can get your hands ready; Esc during the count goes back to the menu. **Esc** or **Backspace** also leaves the settings.
 - **M** mutes and unmutes the sound, on any screen
+- **F3** shows or hides the frame rate (fps and how long drawing takes) under the board
 
 ## Settings
 
@@ -36,6 +38,10 @@ Open **Settings** from the title, the pause menu or the game-over panel. Left an
 | Expert     | 125 ms         | 8.0            |
 
 A new difficulty applies from the next game, so changing it from the pause menu never speeds up the snake you are steering. **Sound** and **Volume** (steps of 10) apply at once.
+
+**Touch controls** chooses how to steer by touch: *Auto* (swipe once a touch screen is detected), *Swipe*, *Buttons* (arrows on the screen) or *Off*.
+
+**Graphics** is *Low*, *Medium* or *High*, and **Customise graphics** sets smooth edges, body shading, shadow, effects and the face one by one (the page then says *Custom*). Lower settings draw less, which helps a slow device or a high-refresh display; *Show frame rate* is on that page too.
 
 ## Rules
 

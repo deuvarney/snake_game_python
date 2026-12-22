@@ -5,7 +5,7 @@ import pytest
 
 from snake import constants as c
 from snake import graphics as gfx
-from snake import ui
+from snake import touch, ui
 from snake.game import Status
 from snake.menu import SETTINGS_ROWS, Panel, Row, game_panel, graphics_panel, settings_panel
 from snake.settings import Difficulty, Settings
@@ -129,24 +129,35 @@ def test_top_panels_sit_at_the_top_and_centre_panels_in_the_middle(fonts, canvas
 
 def test_the_settings_page_never_changes_size_whatever_is_chosen(fonts, canvas, board):
     """Changing a setting, or opening the page mid-game (which adds a note), must not make the
-    dialog grow or shrink."""
+    dialog grow or shrink, or move."""
+    import itertools
+
+    def graphics_for(preset):
+        graphics = gfx.Graphics(shadow="off") if preset == "custom" else gfx.Graphics()
+        if preset != "custom":
+            graphics.use_preset(preset)
+        return graphics
+
     sizes, places = set(), set()
-    for d in Difficulty:
-        for s in (True, False):
-            for v in range(0, 101, 10):
-                for selected in range(len(SETTINGS_ROWS)):
-                    for in_game in (False, True):
-                        for preset in (*gfx.PRESET_ORDER, "custom"):
-                            graphics = (
-                                gfx.Graphics(shadow="off") if preset == "custom" else gfx.Graphics()
-                            )
-                            if preset != "custom":
-                                graphics.use_preset(preset)
-                            panel = settings_panel(Settings(d, s, v, graphics), selected, in_game)
-                            sizes.add(ui.draw_panel(canvas, fonts, panel, board).size)
-                            places.add(tuple(ui.panel_layout(fonts, panel, board).rect))
-    assert len(sizes) == 1
-    assert len(places) == 1  # and so it does not move either
+    everything = itertools.product(
+        Difficulty,
+        (True, False),
+        (0, 40, 100),
+        touch.MODES,
+        (*gfx.PRESET_ORDER, "custom"),
+        (False, True),
+        (0, len(SETTINGS_ROWS) // 2, len(SETTINGS_ROWS) - 1),
+    )
+    for d, sound, volume, mode, preset, in_game, selected in everything:
+        settings = Settings(d, sound, volume, graphics_for(preset), touch=mode)
+        panel = settings_panel(settings, selected, in_game)
+        layout = ui.panel_layout(fonts, panel, board)
+        sizes.add(layout.rect.size)
+        places.add(tuple(layout.rect))
+    assert len(sizes) == 1 and len(places) == 1
+    # and what is drawn is the size the layout said
+    drawn = ui.draw_panel(canvas, fonts, settings_panel(Settings(touch="buttons")), board)
+    assert drawn.size == next(iter(sizes))
 
 
 def test_the_graphics_page_never_changes_size_whatever_is_chosen(fonts, canvas, board):

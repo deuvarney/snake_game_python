@@ -1,0 +1,163 @@
+import pytest
+
+from snake import constants as c
+from snake import touch
+from snake.game import Direction
+from snake.touch import SwipeTracker, dpad_buttons, dpad_hit
+
+SCREEN = c.SCREEN_SIZE
+
+
+def swipe(*points):
+    """The turns made by a finger that goes through these points."""
+    tracker = SwipeTracker()
+    tracker.press(points[0])
+    turns = [tracker.move(p) for p in points[1:]]
+    return [t for t in turns if t]
+
+
+# --- swiping -------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("end", "expected"),
+    [
+        ((100 + 40, 100), Direction.RIGHT),
+        ((100 - 40, 100), Direction.LEFT),
+        ((100, 100 + 40), Direction.DOWN),
+        ((100, 100 - 40), Direction.UP),
+    ],
+)
+def test_a_swipe_turns_towards_where_the_finger_went(end, expected):
+    assert swipe((100, 100), end) == [expected]
+
+
+def test_a_small_movement_is_not_a_swipe():
+    assert swipe((100, 100), (110, 104), (112, 100)) == []
+
+
+def test_the_turn_is_made_as_soon_as_the_finger_has_gone_far_enough():
+    tracker = SwipeTracker(distance=24)
+    tracker.press((100, 100))
+    assert tracker.move((115, 100)) is None
+    assert tracker.move((125, 100)) is Direction.RIGHT  # not waiting for the finger to lift
+
+
+def test_one_drag_can_make_several_turns():
+    assert swipe((100, 100), (130, 100), (130, 70), (100, 70)) == [
+        Direction.RIGHT,
+        Direction.UP,
+        Direction.LEFT,
+    ]
+
+
+def test_a_long_drag_in_one_direction_turns_once_then_again_after_another_stretch():
+    assert swipe((0, 0), (30, 0), (45, 0), (60, 0)) == [Direction.RIGHT, Direction.RIGHT]
+
+
+def test_a_diagonal_waits_until_one_way_wins():
+    tracker = SwipeTracker()
+    tracker.press((100, 100))
+    assert tracker.move((130, 128)) is None  # nearly a perfect diagonal
+    assert tracker.move((150, 130)) is Direction.RIGHT  # now it is clearly along
+
+
+def test_nothing_happens_without_a_press_or_after_the_release():
+    tracker = SwipeTracker()
+    assert tracker.move((500, 500)) is None
+    tracker.press((0, 0))
+    assert tracker.active
+    tracker.release()
+    assert not tracker.active and tracker.move((100, 0)) is None
+
+
+# --- the d-pad -----------------------------------------------------------------------------
+
+
+def centre_of(rect):
+    x, y, w, h = rect
+    return (x + w / 2, y + h / 2)
+
+
+def test_the_d_pad_is_in_the_bottom_right_corner_inside_the_window():
+    buttons = dpad_buttons(SCREEN)
+    assert set(buttons) == set(Direction)
+    for x, y, w, h in buttons.values():
+        assert x >= 0 and y >= 0 and x + w <= SCREEN[0] and y + h <= SCREEN[1]
+    assert min(x for x, *_ in buttons.values()) > SCREEN[0] / 2
+    assert min(y for _, y, *_ in buttons.values()) > SCREEN[1] / 2
+
+
+def test_the_buttons_make_a_plus_and_do_not_overlap_or_touch_the_menu_button():
+    buttons = dpad_buttons(SCREEN)
+    rects = list(buttons.values())
+    for i, a in enumerate(rects):
+        for b in rects[i + 1 :]:
+            overlap_x = a[0] < b[0] + b[2] and b[0] < a[0] + a[2]
+            overlap_y = a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
+            assert not (overlap_x and overlap_y)
+    up, down = buttons[Direction.UP], buttons[Direction.DOWN]
+    left, right = buttons[Direction.LEFT], buttons[Direction.RIGHT]
+    assert centre_of(up)[0] == centre_of(down)[0] and centre_of(left)[1] == centre_of(right)[1]
+    assert up[1] < left[1] < down[1]
+    menu = c.MENU_BUTTON
+    assert up[1] > menu[1] + menu[3]
+
+
+def test_pressing_the_middle_of_each_drawn_button_hits_it():
+    for direction, rect in dpad_buttons(SCREEN).items():
+        assert dpad_hit(centre_of(rect), SCREEN) is direction
+
+
+def test_the_gaps_and_corners_still_pick_the_nearest_way():
+    cx, cy = touch.dpad_centre(SCREEN)
+    near = c.DPAD_BUTTON * 0.9
+    assert dpad_hit((cx + near, cy - near * 0.4), SCREEN) is Direction.RIGHT
+    assert dpad_hit((cx + near * 0.4, cy - near), SCREEN) is Direction.UP
+    assert dpad_hit((cx - near, cy + near * 0.2), SCREEN) is Direction.LEFT
+
+
+def test_the_empty_middle_and_the_rest_of_the_window_are_not_buttons():
+    assert dpad_hit(touch.dpad_centre(SCREEN), SCREEN) is None
+    assert dpad_hit((100, 100), SCREEN) is None
+    assert dpad_hit((SCREEN[0] / 2, SCREEN[1] - 10), SCREEN) is None
+
+
+# --- the setting and detection -----------------------------------------------------------------
+
+
+def test_auto_swipes_once_a_touch_has_been_seen_and_the_others_are_themselves():
+    assert touch.resolve("auto", False) == "off"
+    assert touch.resolve("auto", True) == "swipe"
+    for mode in ("swipe", "buttons", "off"):
+        assert touch.resolve(mode, False) == touch.resolve(mode, True) == mode
+
+
+def test_every_mode_has_a_label():
+    assert set(touch.LABELS) == set(touch.MODES)
+
+
+class FakeWindow:
+    def __init__(self, points, coarse):
+        self.navigator = type("Navigator", (), {"maxTouchPoints": points})()
+        self._coarse = coarse
+        self.asked = []
+
+    def matchMedia(self, query):  # noqa: N802 (the browser's name)
+        self.asked.append(query)
+        return type("Result", (), {"matches": self._coarse})()
+
+
+def test_a_phone_has_a_coarse_pointer_and_a_mouse_only_desktop_does_not():
+    assert touch.coarse_pointer(FakeWindow(5, True))
+    assert not touch.coarse_pointer(FakeWindow(0, False))
+
+
+def test_a_touch_screen_laptop_driven_by_a_mouse_is_not_taken_for_touch():
+    assert not touch.coarse_pointer(FakeWindow(10, False))
+    assert not touch.coarse_pointer(FakeWindow(0, True))
+
+
+def test_a_window_that_cannot_be_asked_means_no():
+    assert not touch.coarse_pointer(object())
+    assert not touch.coarse_pointer(None)

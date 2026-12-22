@@ -8,7 +8,7 @@ from pathlib import Path
 import pygame
 
 from snake import constants as c
-from snake import menu
+from snake import menu, touch
 from snake.audio import Audio
 from snake.game import Direction, Game, Grid, Status
 from snake.layout import cell_rects
@@ -17,6 +17,7 @@ from snake.render import Renderer
 from snake.settings import Settings, load_settings, save_settings
 from snake.stats import FrameStats
 from snake.storage import BrowserStore, FileStore, in_browser
+from snake.touch import SwipeTracker, coarse_pointer, dpad_hit
 from snake.ui import panel_layout
 
 KEY_DIRECTIONS = {
@@ -53,6 +54,9 @@ class App:
         self.audio = Audio(enabled=sound)
         self.audio.apply(self.settings)
         self.renderer.graphics = self.settings.graphics
+        self.touch_seen = touch_device()  # a touch has happened, or the browser says it is a phone
+        self._swipe = SwipeTracker()
+        self._pad_pressed: Direction | None = None  # the on-screen arrow a finger is on
         self.stats = FrameStats()  # for the readout under the board (Settings > Graphics, or F3)
 
         self.page = Page.GAME
@@ -116,6 +120,11 @@ class App:
 
     # --- what is on screen ---------------------------------------------------------------
 
+    @property
+    def touch_mode(self) -> str:
+        """How steering by touch is set up now: "swipe", "buttons" or "off"."""
+        return touch.resolve(self.settings.touch, self.touch_seen)
+
     def panel(self) -> Panel | None:
         if self.counting_down:
             return None
@@ -125,7 +134,7 @@ class App:
         if self.page is Page.SETTINGS:
             in_game = self.game.status in (Status.PAUSED, Status.PLAYING)
             return menu.settings_panel(self.settings, self.selected, in_game)
-        return menu.game_panel(self.game.status, self.selected, self.game.score)
+        return menu.game_panel(self.game.status, self.selected, self.game.score, self.touch_mode)
 
     def view(self) -> View:
         button = self.button_state()
@@ -138,6 +147,8 @@ class App:
             hot,
             self._countdown_view(),
             self.stats.text(len(self.game.snake)) if self.settings.show_fps else None,
+            dpad=self._steering_by_touch("buttons"),
+            dpad_pressed=self._pad_pressed,
         )
 
     @property
@@ -179,13 +190,21 @@ class App:
             self.countdown_ms = None
             self.game.pause()  # don't let the snake wander off while the window is in the background
             return
+        if getattr(event, "touch", False) or event.type == pygame.FINGERDOWN:
+            self.touch_seen = True  # a finger, not a mouse: this is a touch screen
         if event.type == pygame.MOUSEMOTION:
             self.mouse = event.pos
-            self._hover(event.pos)
+            if not self._touch_drag(event.pos):
+                self._hover(event.pos)
             return
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             self.mouse = event.pos
-            self._click(event.pos)
+            if not self._touch_press(event.pos):
+                self._click(event.pos)
+            return
+        if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+            self._swipe.release()
+            self._pad_pressed = None
             return
         if event.type != pygame.KEYDOWN:
             return
@@ -210,6 +229,47 @@ class App:
             self._menu_key(key)
 
     # --- the mouse (and touch, which the browser reports as the mouse) ------------------------
+
+    # --- steering by touch: swipes and the on-screen arrows -----------------------------------
+
+    def _steering_by_touch(self, mode: str) -> bool:
+        """Whether a finger (or mouse) on the board steers in this mode right now."""
+        return (
+            self.touch_mode == mode
+            and self.page is Page.GAME
+            and self.game.status is Status.PLAYING
+            and not self.counting_down
+        )
+
+    def _touch_press(self, pos: tuple[int, int]) -> bool:
+        """A press while playing starts a swipe, or presses an arrow. True if it was used."""
+        if self._over_button(pos):
+            return False  # the corner button is for the menu, not for steering
+        if self._steering_by_touch("swipe"):
+            self._swipe.press(pos)
+            return True
+        if self._steering_by_touch("buttons"):
+            direction = dpad_hit(pos, c.SCREEN_SIZE)
+            if direction is not None:
+                self._pad_pressed = direction
+                self.game.steer(direction)
+                return True
+        return False
+
+    def _touch_drag(self, pos: tuple[int, int]) -> bool:
+        """A finger moving while pressed: a swipe turn, or sliding onto another arrow."""
+        if self._swipe.active:
+            direction = self._swipe.move(pos)
+            if direction is not None:
+                self.game.steer(direction)
+            return True
+        if self._pad_pressed is not None:
+            direction = dpad_hit(pos, c.SCREEN_SIZE)
+            if direction is not None and direction is not self._pad_pressed:
+                self._pad_pressed = direction
+                self.game.steer(direction)
+            return True
+        return False
 
     def _hit(self, pos: tuple[int, int]):
         """What is under the pointer: (row index, arrow) for a row of the visible panel, where
@@ -351,6 +411,17 @@ class App:
             save_settings(self.settings, self.store)
         except OSError:
             pass  # settings still apply for this session; there is just nowhere to keep them
+
+
+def touch_device() -> bool:
+    """Whether this looks like a phone or tablet before anything has been touched. Neither
+    pygame nor SDL can be asked (pygame.touch is not in the browser's build); a browser can say
+    its main pointer is a finger. A touch later on settles it (see App.handle)."""
+    if not in_browser():
+        return False
+    import platform
+
+    return coarse_pointer(platform.window)
 
 
 def settings_store():

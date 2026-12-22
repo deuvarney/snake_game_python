@@ -8,7 +8,7 @@ import pytest
 from snake import constants as c
 from snake import menu
 from snake.app import App
-from snake.game import Status
+from snake.game import Direction, Status
 from snake.settings import Difficulty
 from snake.storage import FileStore
 
@@ -860,3 +860,210 @@ def test_the_loop_feeds_the_readout(play, app):
     assert app.stats.fps == pytest.approx(1000 / INTERVAL)
     assert app.stats.draw_avg_ms > 0
     assert str(len(app.game.snake)) in app.view().stats
+
+
+# --- touch ------------------------------------------------------------------------------------
+
+
+def press(pos, touch=True):
+    return pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=pos, button=1, touch=touch)
+
+
+def drag(pos, touch=True):
+    return pygame.event.Event(
+        pygame.MOUSEMOTION, pos=pos, rel=(0, 0), buttons=(1, 0, 0), touch=touch
+    )
+
+
+def lift(pos, touch=True):
+    return pygame.event.Event(pygame.MOUSEBUTTONUP, pos=pos, button=1, touch=touch)
+
+
+def swipe(app, *points, touch=True):
+    app.handle(press(points[0], touch))
+    for p in points[1:]:
+        app.handle(drag(p, touch))
+    app.handle(lift(points[-1], touch))
+
+
+def queued(app):
+    return list(app.game.turns)
+
+
+MIDDLE = (300, 300)
+TOUCH_ROW = menu.SETTINGS_ROWS.index("touch")
+
+
+def test_a_real_mouse_is_not_a_touch_but_a_finger_is(app):
+    assert not app.touch_seen
+    app.handle(drag((50, 50), touch=False))
+    app.handle(press((50, 50), touch=False))
+    assert not app.touch_seen
+    app.handle(press((50, 50), touch=True))
+    assert app.touch_seen
+
+
+def test_a_finger_event_alone_shows_touch_is_in_use(app):
+    app.handle(pygame.event.Event(pygame.FINGERDOWN, touch_id=1, finger_id=0, x=0.5, y=0.5))
+    assert app.touch_seen
+
+
+def test_auto_does_nothing_until_a_touch_is_seen_then_swipes(started):
+    assert started.touch_mode == "off"
+    swipe(started, MIDDLE, (300, 240), touch=False)  # a mouse drag
+    assert queued(started) == []
+    started.handle(press(MIDDLE))  # a finger lands
+    assert started.touch_mode == "swipe"
+    started.handle(drag((300, 240)))
+    assert queued(started) == [Direction.UP]
+
+
+def test_a_swipe_steers_the_snake_and_it_turns_on_the_next_move(started):
+    started.settings.touch = "swipe"
+    swipe(started, MIDDLE, (300, 250))
+    assert queued(started) == [Direction.UP]
+    started.update(INTERVAL)
+    assert started.game.head == (6, 3) and started.game.direction is Direction.UP
+
+
+def test_one_drag_can_steer_twice(started):
+    started.settings.touch = "swipe"
+    swipe(started, MIDDLE, (300, 250), (250, 250))
+    assert queued(started) == [Direction.UP, Direction.LEFT]
+
+
+def test_nothing_steers_after_the_finger_lifts(started):
+    started.settings.touch = "swipe"
+    started.handle(press(MIDDLE))
+    started.handle(lift(MIDDLE))
+    started.handle(drag((300, 200)))
+    assert queued(started) == []
+
+
+def test_a_swipe_does_nothing_unless_the_game_is_playing(app):
+    app.settings.touch = "swipe"
+    swipe(app, MIDDLE, (300, 240))  # on the title
+    assert queued(app) == [] and app.game.status is Status.READY
+
+
+def test_a_swipe_that_starts_while_paused_does_not_steer_when_resumed(paused):
+    paused.settings.touch = "swipe"
+    paused.handle(press(MIDDLE))
+    paused.game.resume()
+    paused.handle(drag((300, 240)))
+    assert queued(paused) == []
+
+
+def test_the_corner_button_still_pauses_and_is_not_a_swipe(started):
+    started.settings.touch = "swipe"
+    started.handle(press(pygame.Rect(c.MENU_BUTTON).center))
+    assert started.game.paused
+
+
+def test_buttons_steer_and_show_only_while_playing(app):
+    app.settings.touch = "buttons"
+    assert not app.view().dpad  # on the title
+    app.handle(key(pygame.K_RETURN))
+    assert app.view().dpad
+    up = app.renderer.dpad_rects[Direction.UP]
+    app.handle(press((up[0] + up[2] // 2, up[1] + up[3] // 2)))
+    assert queued(app) == [Direction.UP]
+    assert app.view().dpad_pressed is Direction.UP
+    app.handle(lift(MIDDLE))
+    assert app.view().dpad_pressed is None
+    app.game.pause()
+    assert not app.view().dpad
+
+
+def test_a_thumb_can_slide_from_one_button_to_another(started):
+    started.settings.touch = "buttons"
+    rects = started.renderer.dpad_rects
+
+    def middle(d):
+        x, y, w, h = rects[d]
+        return (x + w // 2, y + h // 2)
+
+    started.handle(press(middle(Direction.UP)))
+    started.handle(drag(middle(Direction.UP)))  # still on it: no second turn
+    started.handle(drag(middle(Direction.LEFT)))
+    assert queued(started) == [Direction.UP, Direction.LEFT]
+    assert started.view().dpad_pressed is Direction.LEFT
+
+
+def test_pressing_off_the_buttons_does_nothing(started):
+    started.settings.touch = "buttons"
+    started.handle(press((60, 100)))
+    started.handle(drag((60, 20)))
+    assert queued(started) == []
+
+
+def test_swiping_does_not_steer_in_button_mode_nor_buttons_in_swipe_mode(started):
+    started.settings.touch = "buttons"
+    swipe(started, MIDDLE, (300, 240))
+    assert queued(started) == []
+    started.settings.touch = "swipe"
+    up = started.renderer.dpad_rects[Direction.UP]
+    started.handle(press((up[0] + up[2] // 2, up[1] + up[3] // 2)))
+    assert queued(started) == [] and not started.view().dpad
+
+
+def test_off_ignores_touch_completely(started):
+    started.settings.touch = "off"
+    swipe(started, MIDDLE, (300, 240))
+    assert queued(started) == [] and not started.view().dpad
+
+
+def test_the_title_tells_a_touch_player_how_to_steer(app):
+    assert app.panel().hints  # the keys, for a keyboard
+    app.settings.touch = "swipe"
+    assert app.panel().note == "Swipe to steer"
+    app.settings.touch = "buttons"
+    assert "arrows" in app.panel().note
+
+
+def test_tapping_the_menus_still_works_in_every_touch_mode(app):
+    for mode in ("auto", "swipe", "buttons", "off"):
+        app.settings.touch = mode
+        app.handle(press(row_centre(app, 1)))  # "Settings"
+        assert app.page.value == "settings", mode
+        app.handle(press(pygame.Rect(c.MENU_BUTTON).center))  # close
+        assert app.page.value == "game", mode
+
+
+def test_the_touch_setting_changes_from_the_settings_page_and_is_saved(tmp_path):
+    first = settings_app(tmp_path)
+    open_settings(first)
+    go_to_row(first, TOUCH_ROW)
+    first.handle(key(pygame.K_RIGHT))
+    assert first.settings.touch == "swipe"
+    first.handle(key(pygame.K_RETURN))  # Enter goes round
+    assert first.settings.touch == "buttons"
+    assert settings_app(tmp_path).settings.touch == "buttons"
+
+
+def test_it_can_be_changed_by_tapping_its_arrows(app):
+    open_settings(app)
+    app.handle(press(arrow_centre(app, TOUCH_ROW, +1)))
+    assert app.settings.touch == "swipe" and app.touch_seen
+
+
+def test_a_browser_that_says_it_is_a_phone_starts_with_touch_seen(monkeypatch):
+    import types
+
+    from snake import app as app_module
+
+    phone = types.SimpleNamespace(
+        navigator=types.SimpleNamespace(maxTouchPoints=5),
+        matchMedia=lambda query: types.SimpleNamespace(matches=True),
+    )
+    monkeypatch.setattr(app_module, "in_browser", lambda: True)
+    monkeypatch.setitem(__import__("sys").modules, "platform", types.SimpleNamespace(window=phone))
+    assert app_module.touch_device()
+    phone.navigator.maxTouchPoints = 0
+    assert not app_module.touch_device()
+
+
+def test_a_desktop_does_not_ask_the_browser(app):
+    from snake.app import touch_device
+
+    assert not touch_device()

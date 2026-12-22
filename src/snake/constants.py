@@ -167,3 +167,14 @@ COUNTDOWN_STEPS = 3
 COUNTDOWN_STEP_MS = 500
 COUNTDOWN_SIZE = 110
 COUNTDOWN_POP = 0.55  # how much bigger a number starts than it ends, as a share of its size
+
+# Touch controls
+SWIPE_DISTANCE = 24  # pixels of the window a finger moves before it counts as a swipe
+SWIPE_DOMINANCE = 1.25  # one way must beat the other by this much, so a diagonal waits
+DPAD_BUTTON = 60  # the on-screen arrows: each button's size, the gap between, the margin
+DPAD_GAP = 6
+DPAD_MARGIN = 14  # from the bottom right corner of the window
+DPAD_ALPHA = 105  # translucent, so the snake and the apple can be seen through them
+DPAD_FILL: Colour = (8, 24, 30)
+DPAD_PRESSED: Colour = (96, 226, 206)
+DPAD_ARROW: Colour = (246, 252, 250)

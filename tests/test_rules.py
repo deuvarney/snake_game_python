@@ -201,7 +201,9 @@ def test_the_pure_modules_do_not_import_pygame():
     import subprocess
     import sys
 
-    modules = "game layout motion face particles synth settings menu storage graphics stats".split()
+    modules = (
+        "game layout motion face particles synth settings menu storage graphics stats touch".split()
+    )
     code = (
         "import sys, " + ", ".join(f"snake.{m}" for m in modules) + ";"
         " sys.exit('pygame' in sys.modules)"

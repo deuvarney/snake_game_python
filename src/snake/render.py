@@ -24,7 +24,8 @@ from snake.motion import (
     trim_path,
 )
 from snake.particles import Particles
-from snake.sprites import make_apple, make_blob_shadow, make_board
+from snake.sprites import make_apple, make_blob_shadow, make_board, make_dpad_buttons
+from snake.touch import dpad_buttons
 from snake.ui import Fonts, draw_menu_button, draw_panel, draw_text
 
 Layers = list[tuple[float, float, c.Colour]]
@@ -74,6 +75,8 @@ class Renderer:
         self.board = make_board(rects)
         self.apple = make_apple(c.FOOD_RADIUS)
         self.apple_shadow = make_blob_shadow(c.FOOD_RADIUS)
+        self.dpad = make_dpad_buttons()
+        self.dpad_rects = dpad_buttons(c.SCREEN_SIZE)  # also what a press is tested against
         self.fonts = Fonts()
         self.board_rect = pygame.Rect(*c.BOARD_ORIGIN, c.BOARD_WIDTH, c.BOARD_HEIGHT)
 
@@ -133,6 +136,7 @@ class Renderer:
         self._draw_food(game, progress, now_ms)
         self._draw_snake(game, progress)
         self._draw_particles()
+        self._draw_dpad(view)
         if game.paused:
             self._dim()
         self._draw_countdown(view)
@@ -235,6 +239,14 @@ class Renderer:
             self.screen.blit(surface, surface.get_rect(midright=(right, middle)))
         if view.button:
             draw_menu_button(self.screen, view.button, view.button_hot)
+
+    def _draw_dpad(self, view: View) -> None:
+        """The on-screen arrows, over the board, when steering by buttons."""
+        if not view.dpad:
+            return
+        for direction, (x, y, _, _) in self.dpad_rects.items():
+            at_rest, pressed = self.dpad[direction]
+            self.screen.blit(pressed if direction is view.dpad_pressed else at_rest, (x, y))
 
     def _draw_stats(self, view: View) -> None:
         """The frame-rate readout, small, in the frame below the board."""

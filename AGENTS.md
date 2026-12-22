@@ -31,6 +31,7 @@ src/snake/storage.py   where settings are kept: FileStore (desktop), BrowserStor
 src/snake/settings.py  Difficulty (name -> move interval) and Settings; load/save as JSON. No pygame.
 src/snake/graphics.py  the graphics options (smooth edges, body shading, shadow, effects, face), their presets, what the renderer asks. No pygame.
 src/snake/stats.py     rolling frame timing for the on-screen readout. No pygame.
+src/snake/touch.py     steering by touch: SwipeTracker, the d-pad's geometry and hit test, the modes, asking a browser if it is a phone. No pygame.
 src/snake/menu.py      what each menu shows: Panel and Row data for the title, pause, game-over and settings screens. No pygame.
 src/snake/ui.py        fonts (bundled, cached) and drawing a Panel: rows, arrows, key caps
 src/snake/assets/      fonts/ holds Lilita One and Varela Round, with their OFL licences
@@ -53,7 +54,7 @@ docs/ROADMAP.md        what is built and what is planned
 - `Game` keeps `previous_snake` and `grew` from the last move so the renderer can slide between the two states (`motion.snake_path`). Anything new that changes the snake must keep these right.
 - Motion and animation maths goes in pure modules with unit tests; `render.py` only draws what they return.
 - The fixed-timestep loop avoids `pygame.time.set_timer`, which pygbag lacks, so the same loop runs in the browser.
-- A test checks that `snake.game`, `snake.layout`, `snake.motion`, `snake.face`, `snake.particles`, `snake.synth`, `snake.settings`, `snake.graphics`, `snake.stats`, `snake.menu` and `snake.storage` import without pygame. Keep it that way.
+- A test checks that `snake.game`, `snake.layout`, `snake.motion`, `snake.face`, `snake.particles`, `snake.synth`, `snake.settings`, `snake.graphics`, `snake.stats`, `snake.touch`, `snake.menu` and `snake.storage` import without pygame. Keep it that way.
 
 ## Conventions
 
@@ -99,6 +100,16 @@ docs/ROADMAP.md        what is built and what is planned
 - What each option does in `render.py`: *smooth edges* off draws the snake at 1x (no `smoothscale`); *body shading* simple keeps three of the five layers (`SIMPLE_BODY_LAYERS`); *shadow* picks a row of `SHADOW_PASSES`; *effects* scales the flying bits (`_count`) and the shake, and off drops the death flash; *face* simple has no tongue or open mouth.
 - Saved settings gain a `graphics` object and `show_fps`; an older file without them loads with the defaults, and an unknown choice falls back to the default for that option.
 - The frame-rate readout (`F3`, or Settings > Graphics > Show frame rate, remembered) shows fps, the average and worst `Renderer.draw` time over the last couple of seconds, and the snake's length, small under the board. `App.run` times `draw` and passes it to `stats.FrameStats`. Use it on a real device before guessing: the desktop hides what the browser shows.
+
+## Steering by touch
+
+- **What the browser sends** (measured in the web build with emulated touch, not assumed): a touch arrives as mouse events with `touch=True` (`MOUSEMOTION`, `MOUSEBUTTONDOWN`, `MOUSEBUTTONUP`, a drag is motion with button 1 held, about 20 px apart) and also as `FINGERDOWN/MOTION/UP`. A real mouse has `touch=False`. We use the mouse events, so the same code serves a mouse drag, a finger and a touch-screen laptop, and ignore the finger events apart from noticing them.
+- **Telling a touch device apart:** `pygame.touch` does not exist in the browser's pygame-ce (2.5.7), nor in 2.5.8 on the desktop here, so nothing can be asked of pygame. `App.touch_seen` becomes true on the first event with `touch=True` (or `FINGERDOWN`), and starts true when a browser says its main pointer is a finger (`touch.coarse_pointer`: `navigator.maxTouchPoints` and `(pointer: coarse)`), so a phone shows the right hint on the title before anything is touched. A laptop with a touch screen and a mouse is not taken for a phone until it is touched.
+- **The setting** "Touch controls": *Auto* (swipe once a touch is seen, otherwise nothing), *Swipe*, *Buttons*, *Off*. `touch.resolve` gives what is in force; `App.touch_mode`. Only the title panel changes (a note replaces the key hints, `menu.TOUCH_NOTES`).
+- **Swipe:** `SwipeTracker` makes the turn as soon as the finger has moved `SWIPE_DISTANCE` from where it was anchored, not when it lifts, then anchors again there, so one drag can turn twice. A near-diagonal waits (`SWIPE_DOMINANCE`). It feeds `Game.steer`, which already queues two turns and ignores reversing. A press on the corner button is the menu's, not a swipe's.
+- **Buttons:** four translucent arrows in the bottom right corner, pre-rendered (`sprites.make_dpad_buttons`), placed by `touch.dpad_buttons`, drawn only while playing. Hit-testing is generous (`touch.dpad_hit`: the nearest way anywhere in the square the pad sits in, outside the middle) so a thumb can slide from one arrow to another and the gaps are not dead. They hide part of the board, which is the cost of this option; they are kept translucent so an apple under one can still be seen.
+- Menus need nothing extra: a tap is a click. Swipes and buttons only act while `Status.PLAYING`, not during the get-ready count.
+- Checked in headless Chromium with a phone profile and real touch events (CDP `Input.dispatchTouchEvent`). **Not checked on a real phone or tablet, in Safari, or with the page scaled by the browser's address bar changes.**
 
 ## Mouse, touch and the corner button
 
