@@ -9,6 +9,15 @@ from array import array
 
 RATE = 22050
 _PEAK = 32767 * 0.6  # leave headroom so mixed sounds don't clip
+ATTACK_MS = 3  # every sound fades in and out over a few milliseconds: starting or stopping while
+RELEASE_MS = 8  # the wave is away from zero is heard as a click, and notes are joined end to start
+
+
+def _fade(i: int, n: int) -> float:
+    """How loud sample i of n is, 0 to 1, for the fade-in and the fade-out."""
+    attack = max(1, round(RATE * ATTACK_MS / 1000))
+    release = max(1, min(n // 2, round(RATE * RELEASE_MS / 1000)))
+    return min(1.0, i / attack, (n - 1 - i) / release)
 
 
 def silence(ms: float) -> list[int]:
@@ -26,7 +35,6 @@ def tone(
     """A note that fades out. decay is how steeply (higher is shorter); glide_to bends the pitch."""
     n = round(RATE * ms / 1000)
     end = freq if glide_to is None else glide_to
-    attack = max(1, round(RATE * 0.003))
     out = []
     phase = 0.0
     for i in range(n):
@@ -40,7 +48,7 @@ def tone(
             wave *= 0.6
         else:
             wave = math.sin(phase)
-        envelope = math.exp(-decay * t) * min(1.0, i / attack)
+        envelope = math.exp(-decay * t) * _fade(i, n)
         out.append(round(wave * envelope * volume * _PEAK))
     return out
 
@@ -48,7 +56,10 @@ def tone(
 def noise(ms: float, rng: random.Random, volume: float = 1.0, decay: float = 8.0) -> list[int]:
     """A burst of hiss that dies away quickly: a crunch or a thud."""
     n = round(RATE * ms / 1000)
-    return [round(rng.uniform(-1, 1) * math.exp(-decay * i / n) * volume * _PEAK) for i in range(n)]
+    return [
+        round(rng.uniform(-1, 1) * math.exp(-decay * i / n) * _fade(i, n) * volume * _PEAK)
+        for i in range(n)
+    ]
 
 
 def mix(*sounds: list[int]) -> list[int]:
