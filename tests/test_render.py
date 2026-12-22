@@ -6,6 +6,7 @@ import pygame
 import pytest
 
 from snake import constants as c
+from snake import graphics as gfx
 from snake.game import Direction, Game, Grid, Status
 from snake.layout import cell_rects
 from snake.menu import View, game_panel
@@ -465,3 +466,128 @@ def test_pixels_for_a_whole_path_match_one_at_a_time(renderer):
     fast = [v for point in renderer._pixels_many(path) for v in point]
     slow = [v for p in path for v in renderer._pixels(p)]
     assert fast == pytest.approx(slow)
+
+
+# --- graphics options -----------------------------------------------------------------------
+
+
+def test_every_combination_of_graphics_options_draws(renderer, game):
+    import itertools
+
+    long_straight_snake(game)
+    game.meals = [2]
+    for combo in itertools.product(*(gfx.OPTIONS[o][1] for o in gfx.OPTIONS)):
+        renderer.graphics = gfx.Graphics(**dict(zip(gfx.OPTIONS, combo, strict=True)))
+        for status in (Status.PLAYING, Status.LOST):
+            game.status = status
+            renderer.draw(game, 0.5, 1000)
+    assert renderer.screen.get_size() == c.SCREEN_SIZE
+
+
+def test_the_snake_is_still_drawn_on_every_preset(renderer, game):
+    long_straight_snake(game)
+    for preset in gfx.PRESET_ORDER:
+        renderer.graphics = gfx.Graphics()
+        renderer.graphics.use_preset(preset)
+        renderer.draw(game, 1.0, 0)
+        assert is_snake(renderer.screen.get_at(centre(renderer, (7, 4)))), preset
+        assert is_snake(renderer.screen.get_at(centre(renderer, (9, 4)))), preset
+
+
+def shadow_pixel(renderer, game, mode):
+    long_straight_snake(game)
+    renderer.graphics = gfx.Graphics(shadow=mode)
+    renderer.draw(game, 1.0, 0)
+    x, y = centre(renderer, (7, 4))
+    # below the body, in the shadow's reach (it is offset down and to the right)
+    return renderer.screen.get_at(
+        (x + c.SHADOW_OFFSET[0], y + c.BODY_RADIUS + c.SHADOW_OFFSET[1] - 4)
+    )
+
+
+def test_the_shadow_can_be_soft_simple_or_off(renderer, game):
+    off = shadow_pixel(renderer, game, "off")
+    simple = shadow_pixel(renderer, game, "simple")
+    soft = shadow_pixel(renderer, game, "soft")
+    assert simple.g < off.g and soft.g < off.g  # darker where the shadow falls
+
+
+def test_without_effects_nothing_flies_and_the_screen_does_not_shake(renderer, game):
+    renderer.graphics = gfx.Graphics(effects="off")
+    game.status = Status.LOST
+    renderer.draw(game, 1.0, 0)
+    assert renderer.particles.items == [] and renderer._shake_offset() == (0, 0)
+    renderer.graphics = gfx.Graphics(effects="full")
+    renderer._last_status = Status.PLAYING
+    renderer.draw(game, 1.0, 16)
+    assert renderer.particles.items
+
+
+def test_reduced_effects_make_fewer_bits(renderer, game):
+    counts = {}
+    for level in ("reduced", "full"):
+        renderer.particles.clear()
+        renderer.graphics = gfx.Graphics(effects=level)
+        renderer._last_status = Status.PLAYING
+        game.status = Status.LOST
+        renderer.draw(game, 1.0, 0)
+        counts[level] = len(renderer.particles.items)
+    assert 0 < counts["reduced"] < counts["full"]
+
+
+def test_without_smooth_edges_the_snake_is_drawn_at_one_to_one(renderer, game):
+    long_straight_snake(game)
+    renderer.graphics = gfx.Graphics(smooth_edges="off")
+    renderer.draw(game, 1.0, 0)
+    assert renderer._scale == 1
+    renderer.graphics = gfx.Graphics(smooth_edges="on")
+    renderer.draw(game, 1.0, 16)
+    assert renderer._scale == c.SUPERSAMPLE
+
+
+def tongue_pixels(renderer, game, face):
+    """How many bright-red tongue pixels show on a frame in which the tongue is out."""
+    renderer.graphics = gfx.Graphics(face=face)
+    renderer.face.flick()
+    for t in range(1, 9):  # let it come out
+        renderer.draw(game, 1.0, 16 * t)
+    return sum(
+        1
+        for x in range(c.SCREEN_WIDTH)
+        for y in range(c.HUD_HEIGHT, c.SCREEN_HEIGHT)
+        if (p := renderer.screen.get_at((x, y))).r > 200 and p.g < 90 and p.b < 110
+    )
+
+
+def test_a_simple_face_has_no_tongue_and_a_full_one_does(renderer, game):
+    long_straight_snake(game)
+    game.food = None  # so that the apple's red is not mistaken for a tongue
+    assert tongue_pixels(renderer, game, "full") > 10
+    assert tongue_pixels(renderer, game, "simple") == 0
+
+
+def test_the_pause_dimming_is_made_once_and_does_dim(renderer, game):
+    game.food = (0, 0)
+    renderer.draw(game, 1.0, 0)
+    bright = renderer.screen.get_at((c.SCREEN_WIDTH // 2, c.SCREEN_HEIGHT - 30))
+    game.status = Status.PAUSED
+    renderer.draw(game, 1.0, 16)
+    shade = renderer._shade
+    dimmed = renderer.screen.get_at((c.SCREEN_WIDTH // 2, c.SCREEN_HEIGHT - 30))
+    renderer.draw(game, 1.0, 32)
+    assert renderer._shade is shade
+    assert dimmed.g < bright.g
+
+
+def test_the_frame_rate_readout_is_drawn_only_when_asked(renderer, game):
+    from snake.menu import View
+
+    renderer.draw(game, 1.0, 0, View())
+    bare = pygame.image.tobytes(renderer.screen, "RGB")
+    renderer.draw(game, 1.0, 0, View(stats="60 fps   draw 5.0 ms (worst 6.0)   snake 3"))
+    assert pygame.image.tobytes(renderer.screen, "RGB") != bare
+    strip = pygame.Rect(0, c.STATS_Y - 8, c.SCREEN_WIDTH, 16)
+    renderer.draw(game, 1.0, 16, View())
+    quiet = pygame.image.tobytes(renderer.screen.subsurface(strip), "RGB")
+    renderer.draw(game, 1.0, 16, View(stats="60 fps"))
+    assert pygame.image.tobytes(renderer.screen.subsurface(strip), "RGB") != quiet

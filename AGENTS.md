@@ -29,6 +29,8 @@ src/snake/synth.py     the sound effects, made from maths (no audio files). No p
 src/snake/audio.py     plays the synth sounds through the pygame mixer; silent if there is no device
 src/snake/storage.py   where settings are kept: FileStore (desktop), BrowserStore (local storage), MemoryStore. No pygame.
 src/snake/settings.py  Difficulty (name -> move interval) and Settings; load/save as JSON. No pygame.
+src/snake/graphics.py  the graphics options (smooth edges, body shading, shadow, effects, face), their presets, what the renderer asks. No pygame.
+src/snake/stats.py     rolling frame timing for the on-screen readout. No pygame.
 src/snake/menu.py      what each menu shows: Panel and Row data for the title, pause, game-over and settings screens. No pygame.
 src/snake/ui.py        fonts (bundled, cached) and drawing a Panel: rows, arrows, key caps
 src/snake/assets/      fonts/ holds Lilita One and Varela Round, with their OFL licences
@@ -51,7 +53,7 @@ docs/ROADMAP.md        what is built and what is planned
 - `Game` keeps `previous_snake` and `grew` from the last move so the renderer can slide between the two states (`motion.snake_path`). Anything new that changes the snake must keep these right.
 - Motion and animation maths goes in pure modules with unit tests; `render.py` only draws what they return.
 - The fixed-timestep loop avoids `pygame.time.set_timer`, which pygbag lacks, so the same loop runs in the browser.
-- A test checks that `snake.game`, `snake.layout`, `snake.motion`, `snake.face`, `snake.particles`, `snake.synth`, `snake.settings`, `snake.menu` and `snake.storage` import without pygame. Keep it that way.
+- A test checks that `snake.game`, `snake.layout`, `snake.motion`, `snake.face`, `snake.particles`, `snake.synth`, `snake.settings`, `snake.graphics`, `snake.stats`, `snake.menu` and `snake.storage` import without pygame. Keep it that way.
 
 ## Conventions
 
@@ -89,6 +91,14 @@ docs/ROADMAP.md        what is built and what is planned
 - Settings are saved to `settings.json` in the per-user folder from `pygame.system.get_pref_path("snake-game", "fake-snake")`, written to a temporary file and renamed. A missing or damaged file means defaults; a write failure is ignored. **`App()` with no `settings_path` never reads or writes a file**, so tests pass `settings_path=tmp_path / "settings.json"` when they want persistence.
 - Fonts are bundled (Lilita One for headings, buttons and the score; Varela Round for small text) because a web build has no system fonts. Keep each font's licence beside it. `Fonts` caches the fonts and the rendered text, so draw text through it and never build a font per frame.
 - The title panel sits at the top of the board so it does not cover the snake's start cell; a test checks that. Keep new title content short enough to stay clear of it.
+
+## Graphics options and the frame-rate readout
+
+- Settings has a **Graphics** row (Low, Medium, High, or Custom) and a **Customise graphics** row that opens `Page.GRAPHICS`: one row per option and "Show frame rate". Back and Esc go one page back (graphics to settings to the game). Changes apply at once: `App._change_setting` hands `settings.graphics` to `Renderer.graphics`.
+- `graphics.OPTIONS` lists each option's choices from cheapest to richest; `PRESETS` sets all of them; any mix that matches no preset is "Custom". The default is High, which is how the game always looked. To add an option: add it to `OPTIONS` and to every preset (a test checks), a field on `Graphics`, and use it in `render.py`. The menu rows, saving and the size tests follow from `OPTIONS`.
+- What each option does in `render.py`: *smooth edges* off draws the snake at 1x (no `smoothscale`); *body shading* simple keeps three of the five layers (`SIMPLE_BODY_LAYERS`); *shadow* picks a row of `SHADOW_PASSES`; *effects* scales the flying bits (`_count`) and the shake, and off drops the death flash; *face* simple has no tongue or open mouth.
+- Saved settings gain a `graphics` object and `show_fps`; an older file without them loads with the defaults, and an unknown choice falls back to the default for that option.
+- The frame-rate readout (`F3`, or Settings > Graphics > Show frame rate, remembered) shows fps, the average and worst `Renderer.draw` time over the last couple of seconds, and the snake's length, small under the board. `App.run` times `draw` and passes it to `stats.FrameStats`. Use it on a real device before guessing: the desktop hides what the browser shows.
 
 ## Mouse, touch and the corner button
 

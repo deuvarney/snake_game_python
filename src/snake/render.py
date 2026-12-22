@@ -8,6 +8,7 @@ import pygame
 from snake import constants as c
 from snake.face import Face
 from snake.game import Game, Status
+from snake.graphics import Graphics
 from snake.layout import Rect
 from snake.menu import View
 from snake.motion import (
@@ -65,6 +66,9 @@ class Renderer:
         self.centres_x = [left + w / 2 for left, _, w, _ in rects[0]]
         self.centres_y = [row[0][1] + row[0][3] / 2 for row in rects]
         self._affine = _uniform_steps(self.centres_x, self.centres_y)
+        self.graphics = Graphics()  # how much to draw; the app sets this from the settings
+        self._scale = c.SUPERSAMPLE  # the snake's drawing size this frame (1 without smooth edges)
+        self._shade: pygame.Surface | None = None  # the pause dimming, made once
         self._layer: pygame.Surface | None = None  # the snake's drawing layer, reused each frame
 
         self.board = make_board(rects)
@@ -125,6 +129,7 @@ class Renderer:
 
         self.screen.blit(self.board, (0, 0))
         self._draw_hud(game, view)
+        self._draw_stats(view)
         self._draw_food(game, progress, now_ms)
         self._draw_snake(game, progress)
         self._draw_particles()
@@ -149,9 +154,13 @@ class Renderer:
             if status is Status.LOST:
                 self._death_ms = 0.0
                 self._shake_ms = c.DEATH_SHAKE_MS
-                self.particles.burst(*head, c.SNAKE_BITS, c.DEATH_PARTICLES, speed=(60, 200))
+                self.particles.burst(
+                    *head, c.SNAKE_BITS, self._count(c.DEATH_PARTICLES), speed=(60, 200)
+                )
             elif status is Status.WON:
-                self.particles.burst(*head, c.CONFETTI, c.WIN_PARTICLES, speed=(80, 260), lift=160)
+                self.particles.burst(
+                    *head, c.CONFETTI, self._count(c.WIN_PARTICLES), speed=(80, 260), lift=160
+                )
             elif (
                 status in (Status.PLAYING, Status.READY) and self._last_status is not Status.PAUSED
             ):
@@ -171,17 +180,22 @@ class Renderer:
         if self._bursts and (progress >= c.BURST_AT_PROGRESS or not game.running):
             for position in self._bursts:
                 x, y = self._cell_centre(position)
-                self.particles.burst(x, y, c.APPLE_BITS, c.EAT_PARTICLES, lift=90)
+                self.particles.burst(x, y, c.APPLE_BITS, self._count(c.EAT_PARTICLES), lift=90)
             self._bursts = []
 
         if self._death_ms is not None and game.status is Status.LOST:
             self._death_ms += self._dt_ms
         self._shake_ms = max(0.0, self._shake_ms - self._dt_ms)
 
+    def _count(self, n: int) -> int:
+        """How many of n flying bits to make at the chosen level of effects."""
+        scale = self.graphics.effects_scale
+        return 0 if scale == 0 else max(1, round(n * scale))
+
     def _shake_offset(self) -> tuple[int, int]:
         if self._shake_ms <= 0:
             return (0, 0)
-        amount = c.DEATH_SHAKE_PX * self._shake_ms / c.DEATH_SHAKE_MS
+        amount = c.DEATH_SHAKE_PX * self.graphics.effects_scale * self._shake_ms / c.DEATH_SHAKE_MS
         t = self._clock_ms
         return (round(math.sin(t * 0.09) * amount), round(math.cos(t * 0.071) * amount))
 
@@ -196,9 +210,10 @@ class Renderer:
                 pygame.draw.circle(self.screen, light, (p.x - r * 0.3, p.y - r * 0.35), r * 0.38)
 
     def _dim(self) -> None:
-        shade = pygame.Surface(self.screen.get_size(), pygame.SRCALPHA)
-        shade.fill((0, 10, 14, c.PAUSE_DIM))
-        self.screen.blit(shade, (0, 0))
+        if self._shade is None or self._shade.get_size() != self.screen.get_size():
+            self._shade = pygame.Surface(self.screen.get_size(), pygame.SRCALPHA)
+            self._shade.fill((0, 10, 14, c.PAUSE_DIM))
+        self.screen.blit(self._shade, (0, 0))
 
     def _draw_hud(self, game: Game, view: View) -> None:
         middle = c.HUD_HEIGHT // 2 + 2
@@ -220,6 +235,12 @@ class Renderer:
             self.screen.blit(surface, surface.get_rect(midright=(right, middle)))
         if view.button:
             draw_menu_button(self.screen, view.button, view.button_hot)
+
+    def _draw_stats(self, view: View) -> None:
+        """The frame-rate readout, small, in the frame below the board."""
+        if view.stats:
+            surface = self.fonts.text("body", c.STATS_SIZE, view.stats, c.TEXT)
+            self.screen.blit(surface, surface.get_rect(midleft=(c.MARGIN + 4, c.STATS_Y)))
 
     def _blit_sprite(
         self, sprite: pygame.Surface, centre: tuple[float, float], scale: float
@@ -277,14 +298,13 @@ class Renderer:
             for x, y, r in chosen[stride]:
                 circle(layer, colour, (x + kx * r, y + ky * r), r * fraction)
 
-    @staticmethod
-    def _draw_shadow(layer, discs, scale) -> None:
+    def _draw_shadow(self, layer, discs, scale) -> None:
         """The soft shadow: three passes, widest and faintest first. Each disc replaces what is
         under it rather than adding, so overlaps do not darken."""
         sx, sy = c.SHADOW_OFFSET[0] * scale, c.SHADOW_OFFSET[1] * scale
         circle = pygame.draw.circle
         soft = [discs[i] for i in reversed(stride_indices(len(discs), c.SHADOW_STRIDE))]
-        for grow, alpha in ((5, 26), (3, 36), (1, 46)):
+        for grow, alpha in c.SHADOW_PASSES[self.graphics.shadow]:
             colour, extra = (0, 30, 30, alpha), grow * scale
             for x, y, r in soft:
                 circle(layer, colour, (x + sx, y + sy), r + extra)
@@ -314,6 +334,8 @@ class Renderer:
         if self._death_ms is not None:
             # The snake flashes, then falls away from the tail, leaving puffs behind.
             flash = max(0.0, 1 - self._death_ms / c.DEATH_FLASH_MS)
+            if self.graphics.effects == "off":
+                flash = 0.0
             fade = min(max((self._death_ms - c.DEATH_DELAY_MS) / c.DEATH_FADE_MS, 0.0), 1.0)
             if fade >= 1:
                 return
@@ -322,11 +344,17 @@ class Renderer:
                 path = trim_path(path, total * (1 - fade**1.4))
                 x, y = self._pixels(path[-1])
                 self.particles.burst(
-                    x, y, c.SNAKE_BITS, 2, speed=(15, 70), life_ms=(250, 450), size=(2.5, 5.0)
+                    x,
+                    y,
+                    c.SNAKE_BITS,
+                    self._count(2),
+                    speed=(15, 70),
+                    life_ms=(250, 450),
+                    size=(2.5, 5.0),
                 )
         cells = resample(path, c.PATH_SPACING)
         body = self._pixels_many(cells)
-        scale = c.SUPERSAMPLE
+        scale = self._scale = c.SUPERSAMPLE if self.graphics.smooth else 1
 
         # Work on just the part of the screen the snake covers, at a larger size.
         pad = (
@@ -351,7 +379,12 @@ class Renderer:
 
         discs = self._discs(body, c.BODY_RADIUS, widths, scale, origin)
         self._draw_shadow(layer, discs, scale)
-        self._draw_tube(layer, discs, c.BODY_LAYERS, c.BODY_STRIDES)
+        if self.graphics.body == "simple":
+            layers = [c.BODY_LAYERS[i] for i in c.SIMPLE_BODY_LAYERS]
+            strides = [c.BODY_STRIDES[i] for i in c.SIMPLE_BODY_LAYERS]
+        else:
+            layers, strides = c.BODY_LAYERS, c.BODY_STRIDES
+        self._draw_tube(layer, discs, layers, strides)
         self._draw_marks(layer, path, origin)
 
         # The face: which way the head points and where the food is from it.
@@ -363,13 +396,16 @@ class Renderer:
         self.face.update(self._dt_ms, facing, to_food)
 
         head = body[0]
-        self._draw_tongue(layer, head, facing, origin)
+        simple_face = self.graphics.face == "simple"
+        if not simple_face:
+            self._draw_tongue(layer, head, facing, origin)
         head_disc = self._discs([head], c.HEAD_RADIUS, [1.0], scale, origin)
         self._draw_tube(layer, head_disc, c.HEAD_LAYERS, [1] * len(c.HEAD_LAYERS))
-        self._draw_mouth(layer, head, facing, origin)
+        if not simple_face:
+            self._draw_mouth(layer, head, facing, origin)
         self._draw_eyes(layer, head, facing, origin)
 
-        picture = pygame.transform.smoothscale(layer, area.size)
+        picture = layer if scale == 1 else pygame.transform.smoothscale(layer, area.size)
         if flash > 0:
             picture.fill((int(210 * flash),) * 3, special_flags=pygame.BLEND_RGB_ADD)
         self.screen.blit(picture, area.topleft)
@@ -392,7 +428,7 @@ class Renderer:
         out = self.face.tongue
         if out <= 0.01:
             return
-        scale = c.SUPERSAMPLE
+        scale = self._scale
         side = (-facing[1], facing[0])
         wiggle = math.sin(self.face.time_ms / 1000 * 38) * 2.0 * out
         start = (
@@ -441,13 +477,12 @@ class Renderer:
             facing,
             r * 0.30 * mouth,
             r * (0.28 + 0.22 * mouth),
-            c.SUPERSAMPLE,
+            self._scale,
             origin,
         )
 
-    @staticmethod
-    def _draw_cross(layer, centre, size, origin) -> None:
-        scale = c.SUPERSAMPLE
+    def _draw_cross(self, layer, centre, size, origin) -> None:
+        scale = self._scale
         cx, cy = (centre[0] - origin[0]) * scale, (centre[1] - origin[1]) * scale
         d = size * scale * 0.7
         width = max(2, round(2.2 * scale))
@@ -455,7 +490,7 @@ class Renderer:
         pygame.draw.line(layer, c.PUPIL, (cx - d, cy + d), (cx + d, cy - d), width)
 
     def _draw_eyes(self, layer, head, facing, origin) -> None:
-        scale = c.SUPERSAMPLE
+        scale = self._scale
         r = c.HEAD_RADIUS
         side = (-facing[1], facing[0])
         eye_r = r * c.EYE_RADIUS
@@ -498,7 +533,7 @@ class Renderer:
 
     def _draw_marks(self, layer, path, origin) -> None:
         """Dark spots along the spine. They are fixed to the body, so they ride along with it."""
-        scale = c.SUPERSAMPLE
+        scale = self._scale
         length = sum(math.dist(a, b) for a, b in zip(path, path[1:], strict=False))
         lx, ly = c.LIGHT
         for cell in points_at(path, mark_distances(c.MARK_SPACING, length)):

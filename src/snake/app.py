@@ -1,6 +1,7 @@
 """The window, the input handling, the menus and the main loop."""
 
 import asyncio
+import time
 from enum import Enum
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from snake.layout import cell_rects
 from snake.menu import Panel, View
 from snake.render import Renderer
 from snake.settings import Settings, load_settings, save_settings
+from snake.stats import FrameStats
 from snake.storage import BrowserStore, FileStore, in_browser
 from snake.ui import panel_layout
 
@@ -30,6 +32,7 @@ SELECT_KEYS = (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE)
 class Page(Enum):
     GAME = "game"  # the board, with the title, pause or game-over panel when not playing
     SETTINGS = "settings"
+    GRAPHICS = "graphics"  # opened from the settings page; back goes to the settings page
 
 
 class App:
@@ -49,10 +52,13 @@ class App:
         self.settings: Settings = load_settings(store)
         self.audio = Audio(enabled=sound)
         self.audio.apply(self.settings)
+        self.renderer.graphics = self.settings.graphics
+        self.stats = FrameStats()  # for the readout under the board (Settings > Graphics, or F3)
 
         self.page = Page.GAME
         self.selected = 0  # the highlighted row of whichever menu is showing
         self._game_selected = 0  # where to come back to when leaving the settings page
+        self._settings_selected = 0  # and to the settings page from the graphics page
         self._menu_status = self.game.status
         self.interval_ms = self.settings.difficulty.interval_ms  # for the game in progress
         self.elapsed_ms = 0  # time since the last move
@@ -72,12 +78,16 @@ class App:
                 self.handle(event)
 
             self.update(dt)
+            started = time.perf_counter()
             self.renderer.draw(self.game, self.progress, pygame.time.get_ticks(), self.view())
+            drawn_ms = (time.perf_counter() - started) * 1000
             if on_first_frame is not None:
                 on_first_frame()
                 on_first_frame = None
+            period = self.clock.tick(c.FPS)
+            self.stats.add(period, drawn_ms)
             # After a long stall (a dragged window, say) move at most once, not in a burst.
-            dt = min(self.clock.tick(c.FPS), self.interval_ms)
+            dt = min(period, self.interval_ms)
             await asyncio.sleep(0)
 
     def update(self, dt_ms: int) -> None:
@@ -110,6 +120,8 @@ class App:
         if self.counting_down:
             return None
         self._sync_menu()
+        if self.page is Page.GRAPHICS:
+            return menu.graphics_panel(self.settings, self.selected)
         if self.page is Page.SETTINGS:
             in_game = self.game.status in (Status.PAUSED, Status.PLAYING)
             return menu.settings_panel(self.settings, self.selected, in_game)
@@ -125,6 +137,7 @@ class App:
             button,
             hot,
             self._countdown_view(),
+            self.stats.text(len(self.game.snake)) if self.settings.show_fps else None,
         )
 
     @property
@@ -144,7 +157,7 @@ class App:
     def button_state(self) -> str | None:
         """What the corner button does now: "menu" opens the menu (pausing), "close" closes it,
         None when the menu is already the whole screen and there is nothing to close."""
-        if self.page is Page.SETTINGS or self.game.status is Status.PAUSED:
+        if self.page is not Page.GAME or self.game.status is Status.PAUSED:
             return "close"
         return "menu" if self.game.status is Status.PLAYING else None
 
@@ -180,10 +193,12 @@ class App:
         key = event.key
         if key == pygame.K_m:
             self._change_setting("sound", 0, wrap=True)
+        elif key == pygame.K_F3:
+            self._change_setting("fps", 0, wrap=True)
         elif self.counting_down:
             if key in PAUSE_KEYS:
                 self.countdown_ms = None  # changed their mind: back to the pause menu
-        elif self.page is Page.SETTINGS:
+        elif self.page is not Page.GAME:
             self._settings_key(key)
         elif self.game.status is Status.PLAYING:
             if key in KEY_DIRECTIONS:
@@ -231,10 +246,12 @@ class App:
             return
         index, arrow = hit
         self.selected = index
-        if self.page is Page.SETTINGS:
-            name = menu.SETTINGS_ROWS[index]
+        if self.page is not Page.GAME:
+            name = self._page_rows()[index]
             if name == menu.BACK:
                 self._leave_settings()
+            elif name == menu.OPEN_GRAPHICS:
+                self._open_graphics()
             else:
                 self._change_setting(name, arrow or +1, wrap=not arrow)
         else:
@@ -243,7 +260,7 @@ class App:
     def _press_button(self) -> None:
         if self.counting_down:
             self.countdown_ms = None
-        elif self.page is Page.SETTINGS:
+        elif self.page is not Page.GAME:
             self._leave_settings()
         elif self.game.status is Status.PLAYING:
             self.game.pause()
@@ -283,24 +300,41 @@ class App:
             self.elapsed_ms = 0
             self.selected = 0
 
+    def _page_rows(self) -> tuple[str, ...]:
+        """The ids of the rows of the settings page or the graphics page, whichever is open."""
+        return menu.GRAPHICS_ROWS if self.page is Page.GRAPHICS else menu.SETTINGS_ROWS
+
     def _settings_key(self, key: int) -> None:
-        rows = menu.SETTINGS_ROWS
+        rows = self._page_rows()
         current = rows[self.selected]
+        not_a_choice = (menu.BACK, menu.OPEN_GRAPHICS)
         if key in (pygame.K_UP, pygame.K_DOWN):
             self.selected = menu.move_selection(
                 self.selected, -1 if key == pygame.K_UP else +1, len(rows)
             )
-        elif key in (pygame.K_LEFT, pygame.K_RIGHT) and current != menu.BACK:
+        elif key in (pygame.K_LEFT, pygame.K_RIGHT) and current not in not_a_choice:
             self._change_setting(current, -1 if key == pygame.K_LEFT else +1)
         elif key in SELECT_KEYS:
             if current == menu.BACK:
                 self._leave_settings()
+            elif current == menu.OPEN_GRAPHICS:
+                self._open_graphics()
             else:
                 self._change_setting(current, +1, wrap=True)  # Enter goes round the choices
         elif key in (pygame.K_ESCAPE, pygame.K_BACKSPACE):
             self._leave_settings()
 
+    def _open_graphics(self) -> None:
+        self._settings_selected = self.selected
+        self.page = Page.GRAPHICS
+        self.selected = 0
+
     def _leave_settings(self) -> None:
+        """Back one page: from the graphics page to the settings, from the settings to the game."""
+        if self.page is Page.GRAPHICS:
+            self.page = Page.SETTINGS
+            self.selected = self._settings_selected
+            return
         self.page = Page.GAME
         self.selected = self._game_selected
 
@@ -310,6 +344,7 @@ class App:
         if self.settings.to_dict() == before:
             return
         self.audio.apply(self.settings)
+        self.renderer.graphics = self.settings.graphics
         if name == "volume":
             self.audio.play("eat")  # so the new loudness can be heard
         try:

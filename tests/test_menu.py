@@ -1,6 +1,7 @@
 from snake.game import Status
 from snake.menu import (
     BACK,
+    GRAPHICS_ROWS,
     MAIN_MENU,
     OPEN_SETTINGS,
     PLAY,
@@ -78,7 +79,14 @@ def test_the_settings_page_has_a_row_for_each_setting_and_a_back_button():
 def test_the_settings_rows_show_the_current_values():
     panel = settings_panel(Settings(Difficulty.HARD, sound=False, volume=30))
     values = {r.id: r.value for r in panel.rows}
-    assert values == {"difficulty": "Hard", "sound": "Off", "volume": "30%", BACK: None}
+    assert values == {
+        "difficulty": "Hard",
+        "sound": "Off",
+        "volume": "30%",
+        "quality": "High",
+        "graphics": None,
+        BACK: None,
+    }
 
 
 def test_arrows_are_offered_only_where_there_is_somewhere_to_go():
@@ -111,3 +119,59 @@ def test_the_game_over_and_won_panels_show_the_final_score():
 def test_the_title_and_pause_panels_have_no_score_note():
     assert game_panel(Status.READY, score=5).note is None
     assert game_panel(Status.PAUSED, score=5).note is None
+
+
+# --- graphics ---------------------------------------------------------------------------------
+
+
+def test_the_settings_page_shows_the_graphics_preset_and_a_way_to_customise():
+    from snake.graphics import Graphics
+
+    panel = settings_panel(Settings(graphics=Graphics(shadow="off")))
+    rows = {r.id: r for r in panel.rows}
+    assert rows["quality"].value == "Custom"
+    assert rows["graphics"].value is None  # a button, not a choice
+    for preset, expected in (
+        ("low", (False, True)),
+        ("medium", (True, True)),
+        ("high", (True, False)),
+    ):
+        g = Graphics()
+        g.use_preset(preset)
+        row = {r.id: r for r in settings_panel(Settings(graphics=g)).rows}["quality"]
+        assert row.value == preset.capitalize()
+        assert (row.can_decrease, row.can_increase) == expected, preset
+    custom = rows["quality"]
+    assert (custom.can_decrease, custom.can_increase) == (True, False)
+
+
+def test_the_graphics_page_has_a_row_for_each_option_the_readout_and_back():
+    from snake.menu import graphics_panel
+
+    panel = graphics_panel(Settings())
+    assert [r.id for r in panel.rows] == list(GRAPHICS_ROWS)
+    assert [r.label for r in panel.rows] == [
+        "Smooth edges",
+        "Body shading",
+        "Shadow",
+        "Effects",
+        "Face",
+        "Show frame rate",
+        "Back",
+    ]
+    assert panel.heading == "Graphics"
+
+
+def test_the_graphics_rows_show_the_choices_and_where_the_arrows_go():
+    from snake.graphics import Graphics
+    from snake.menu import graphics_panel
+
+    panel = graphics_panel(
+        Settings(graphics=Graphics(shadow="off", effects="reduced"), show_fps=True)
+    )
+    rows = {r.id: r for r in panel.rows}
+    assert rows["gfx_shadow"].value == "Off"
+    assert (rows["gfx_shadow"].can_decrease, rows["gfx_shadow"].can_increase) == (False, True)
+    assert rows["gfx_effects"].value == "Reduced"
+    assert (rows["gfx_effects"].can_decrease, rows["gfx_effects"].can_increase) == (True, True)
+    assert rows["fps"].value == "On" and rows["fps"].can_decrease
