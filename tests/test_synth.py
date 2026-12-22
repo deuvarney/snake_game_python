@@ -33,6 +33,18 @@ def test_a_tone_starts_without_a_click():
     assert abs(s[0]) < 100
 
 
+def test_a_tone_ends_at_silence_so_it_does_not_tick():
+    for shape in ("sine", "square", "saw"):
+        for decay in (0, 2.5, 3):  # a gentle decay leaves the note loud when it stops
+            s = synth.tone(523, 60, decay=decay, shape=shape)
+            assert abs(s[-1]) < 50, (shape, decay)
+
+
+def test_noise_starts_and_ends_at_silence():
+    s = synth.noise(35, random.Random(1), decay=7)
+    assert abs(s[0]) < 50 and abs(s[-1]) < 50
+
+
 def test_a_glide_changes_the_pitch():
     s = synth.tone(800, 1000, decay=0, glide_to=200)
     half = len(s) // 2
@@ -79,6 +91,21 @@ def test_every_game_sound_exists_is_audible_and_not_too_long():
         assert max(abs(v) for v in samples) > 1000, name
         assert max(abs(v) for v in samples) <= 32767, name
         assert len(samples) / synth.RATE < 1.5, name
+
+
+def test_every_game_sound_starts_and_ends_at_silence():
+    """A sound that begins or stops while it is loud is heard as a click or pop."""
+    for name, (samples, _) in synth.make_sounds(random.Random(0)).items():
+        assert abs(samples[0]) < 100, name
+        assert abs(samples[-1]) < 100, name
+
+
+def test_notes_joined_end_to_start_do_not_jump():
+    """Where one note gives way to the next, the wave must not step (a tick between notes)."""
+    for first, second in ((523, 784), (660, 495), (523, 659), (784, 1047)):
+        a, b = synth.tone(first, 60, decay=3), synth.tone(second, 60, decay=3)
+        joined = synth.join(a, b)
+        assert abs(joined[len(a)] - joined[len(a) - 1]) < 100
 
 
 def test_sounds_are_the_same_every_time():
