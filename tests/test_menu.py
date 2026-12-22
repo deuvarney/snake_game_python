@@ -83,6 +83,7 @@ def test_the_settings_rows_show_the_current_values():
         "difficulty": "Hard",
         "sound": "Off",
         "volume": "30%",
+        "touch": "Auto",
         "quality": "High",
         "graphics": None,
         BACK: None,
@@ -175,3 +176,36 @@ def test_the_graphics_rows_show_the_choices_and_where_the_arrows_go():
     assert rows["gfx_effects"].value == "Reduced"
     assert (rows["gfx_effects"].can_decrease, rows["gfx_effects"].can_increase) == (True, True)
     assert rows["fps"].value == "On" and rows["fps"].can_decrease
+
+
+# --- touch ------------------------------------------------------------------------------------
+
+
+def test_the_settings_page_has_a_touch_controls_choice():
+    rows = {r.id: r for r in settings_panel(Settings(touch="swipe")).rows}
+    assert (rows["touch"].label, rows["touch"].value) == ("Touch controls", "Swipe")
+    assert (rows["touch"].can_decrease, rows["touch"].can_increase) == (True, True)
+    first = {r.id: r for r in settings_panel(Settings(touch="auto")).rows}["touch"]
+    last = {r.id: r for r in settings_panel(Settings(touch="off")).rows}["touch"]
+    assert (first.can_decrease, first.can_increase) == (False, True)
+    assert (last.can_decrease, last.can_increase) == (True, False)
+
+
+def test_the_title_says_how_to_steer_by_touch_instead_of_showing_keys():
+    swipe = game_panel(Status.READY, touch_mode="swipe")
+    buttons = game_panel(Status.READY, touch_mode="buttons")
+    assert swipe.note == "Swipe to steer" and not swipe.hints
+    assert "arrows" in buttons.note and not buttons.hints
+    assert [r.id for r in swipe.rows] == [r.id for r in game_panel(Status.READY).rows]
+
+
+def test_without_touch_the_title_keeps_its_key_hints():
+    for mode in ("off", "auto"):
+        panel = game_panel(Status.READY, touch_mode=mode)
+        assert panel.hints and panel.note is None
+    assert game_panel(Status.READY).hints
+
+
+def test_only_the_title_changes_for_touch():
+    for status in (Status.PAUSED, Status.LOST, Status.WON):
+        assert game_panel(status, touch_mode="swipe") == game_panel(status)

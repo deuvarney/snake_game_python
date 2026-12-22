@@ -4,6 +4,7 @@ import json
 from dataclasses import dataclass, field
 from enum import Enum
 
+from snake import touch
 from snake.graphics import OPTIONS, Graphics
 
 VERSION = 1
@@ -47,6 +48,7 @@ class Settings:
     volume: int = 80  # percent, in steps of VOLUME_STEP
     graphics: Graphics = field(default_factory=Graphics)
     show_fps: bool = False  # the frame-rate readout (also on F3)
+    touch: str = "auto"  # how to steer by touch: one of touch.MODES
 
     @property
     def master_volume(self) -> float:
@@ -68,6 +70,10 @@ class Settings:
         elif name == "sound":
             # Off then On: stepping right turns it on, left turns it off, and wrapping flips it.
             self.sound = not self.sound if wrap else step > 0
+        elif name == "touch":
+            index = touch.MODES.index(self.touch) + step
+            index = index % len(touch.MODES) if wrap else min(max(index, 0), len(touch.MODES) - 1)
+            self.touch = touch.MODES[index]
         elif name == "fps":
             self.show_fps = not self.show_fps if wrap else step > 0
         elif name == "volume":
@@ -86,6 +92,7 @@ class Settings:
             "volume": self.volume,
             "graphics": self.graphics.to_dict(),
             "show_fps": self.show_fps,
+            "touch": self.touch,
         }
 
     @classmethod
@@ -105,6 +112,8 @@ class Settings:
         settings.graphics = Graphics.from_dict(data.get("graphics"))
         if isinstance(data.get("show_fps"), bool):
             settings.show_fps = data["show_fps"]
+        if data.get("touch") in touch.MODES:
+            settings.touch = data["touch"]
         return settings
 
 

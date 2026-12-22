@@ -1,8 +1,9 @@
-"""Surfaces that are drawn once and reused every frame: the board and the apple."""
+"""Surfaces that are drawn once and reused every frame: the board, the apple and the d-pad."""
 
 import pygame
 
 from snake import constants as c
+from snake.game import Direction
 from snake.layout import Rect
 
 _SCALE = 4  # sprites are drawn this much larger, then scaled down, to smooth the edges
@@ -122,3 +123,38 @@ def make_blob_shadow(radius: int) -> pygame.Surface:
             big, (0, 25, 25, alpha), big.get_rect().inflate(-2 * shrink, -2 * shrink)
         )
     return pygame.transform.smoothscale(big, (w, h))
+
+
+def make_dpad_buttons() -> dict[Direction, tuple[pygame.Surface, pygame.Surface]]:
+    """The on-screen arrow buttons, each as (at rest, pressed): a translucent rounded square
+    with an arrow. Drawn once; where they go comes from touch.dpad_buttons."""
+    size = c.DPAD_BUTTON
+    big = size * _SCALE
+    buttons = {}
+    for direction in Direction:
+        pair = []
+        for pressed in (False, True):
+            surface = pygame.Surface((big, big), pygame.SRCALPHA)
+            fill = c.DPAD_PRESSED if pressed else c.DPAD_FILL
+            alpha = min(255, c.DPAD_ALPHA + 70) if pressed else c.DPAD_ALPHA
+            body = surface.get_rect().inflate(-_SCALE * 4, -_SCALE * 4)
+            pygame.draw.rect(surface, (*fill, alpha), body, border_radius=_SCALE * 12)
+            pygame.draw.rect(
+                surface, (255, 255, 255, 90), body, width=_SCALE * 2, border_radius=_SCALE * 12
+            )
+            ink = (*c.DPAD_FILL, 255) if pressed else (*c.DPAD_ARROW, 235)
+            dx, dy = direction.value
+            cx, cy = big / 2, big / 2
+            tip, base, half = big * 0.24, big * 0.14, big * 0.2  # how far out, back and wide
+            pygame.draw.polygon(
+                surface,
+                ink,
+                [
+                    (cx + dx * tip - dy * 0, cy + dy * tip + dx * 0),
+                    (cx - dx * base + dy * half, cy - dy * base - dx * half),
+                    (cx - dx * base - dy * half, cy - dy * base + dx * half),
+                ],
+            )
+            pair.append(pygame.transform.smoothscale(surface, (size, size)))
+        buttons[direction] = (pair[0], pair[1])
+    return buttons

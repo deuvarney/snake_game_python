@@ -196,3 +196,37 @@ def test_damaged_graphics_in_a_saved_file_are_ignored():
     loaded = load_settings(store)
     assert loaded.difficulty is Difficulty.HARD
     assert loaded.graphics == Graphics() and not loaded.show_fps
+
+
+# --- touch controls ---------------------------------------------------------------------------
+
+
+def test_touch_controls_start_on_auto_and_go_round_in_order():
+    s = Settings()
+    assert s.touch == "auto"
+    seen = []
+    for _ in range(4):
+        s.adjust("touch", +1)
+        seen.append(s.touch)
+    assert seen == ["swipe", "buttons", "off", "off"]  # it stops at the end
+    s.adjust("touch", +1, wrap=True)
+    assert s.touch == "auto"
+    s.adjust("touch", -1)
+    assert s.touch == "auto"
+    s.adjust("touch", -1, wrap=True)
+    assert s.touch == "off"
+
+
+def test_touch_controls_survive_a_save_and_load_and_old_files_get_auto():
+    store = MemoryStore()
+    save_settings(Settings(touch="buttons"), store)
+    assert load_settings(store).touch == "buttons"
+    store.write(json.dumps({"difficulty": "hard"}))
+    assert load_settings(store).touch == "auto"
+
+
+def test_a_damaged_touch_choice_is_ignored():
+    store = MemoryStore()
+    for bad in ("tap", 3, None, ["swipe"]):
+        store.write(json.dumps({"touch": bad}))
+        assert load_settings(store).touch == "auto"

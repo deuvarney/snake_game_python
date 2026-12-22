@@ -22,7 +22,7 @@ import pytest
 
 from snake import constants as c
 from snake.game import Status
-from snake.menu import game_panel, settings_panel
+from snake.menu import SETTINGS_ROWS, game_panel, settings_panel
 from snake.settings import Settings
 from snake.ui import Fonts, panel_layout
 
@@ -165,4 +165,65 @@ def test_the_web_build_loads_starts_and_plays(site, tmp_path):
 
         errors = [line for line in console if "Traceback" in line]
         assert not errors, "\n".join(errors)
+        browser.close()
+
+
+def test_a_touch_screen_can_tap_through_the_menus_and_change_the_touch_setting(site, tmp_path):
+    """Touch reaches the game as mouse events marked as touch. Tap Settings, then the right
+    arrow of "Touch controls", and the choice is kept. (A static screen, so nothing races.)"""
+    pygame.init()
+    pygame.display.set_mode((1, 1))
+    console = []
+    with sync_api.sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context = browser.new_context(viewport={"width": WIDTH, "height": HEIGHT}, has_touch=True)
+        page = context.new_page()
+        page.on("console", lambda message: console.append(message.text))
+        page.goto(site)
+        wait_for(
+            page,
+            lambda: not page.locator("#splash").count(),
+            "the loading screen never went away",
+            console,
+        )
+        wait_for(
+            page,
+            lambda: teal_share(pixels(page, tmp_path / "title.png")) > 0.2,
+            "the board never appeared",
+            console,
+        )
+        page.wait_for_timeout(1500)
+
+        def tap(point):
+            page.touchscreen.tap(*point)
+            page.wait_for_timeout(300)
+
+        board = pygame.Rect(c.BOARD_ORIGIN, (c.BOARD_WIDTH, c.BOARD_HEIGHT))
+        fonts = Fonts()
+        # A browser with a touch screen says its pointer is coarse, so the title already tells
+        # a touch player how to steer.
+        title = panel_layout(fonts, game_panel(Status.READY, touch_mode="swipe"), board)
+        tap(title.rows[1].center)  # "Settings"
+        face = pygame.Rect(c.MENU_BUTTON)
+        bare = (face.centerx, face.top + 4)
+        wait_for(
+            page,
+            lambda: pixels(page, tmp_path / "settings.png").get_at(bare)[:3] == c.MENU_BUTTON_FILL,
+            "a tap did not open Settings",
+            console,
+            seconds=15,
+        )
+        row = SETTINGS_ROWS.index("touch")
+        settings = panel_layout(fonts, settings_panel(Settings()), board)
+        tap(settings.arrows[row][1].center)  # the right arrow: Auto -> Swipe
+        wait_for(
+            page,
+            lambda: page.evaluate("localStorage.getItem('fake-snake-settings')"),
+            "the touch setting was not saved",
+            console,
+            seconds=15,
+        )
+        saved = json.loads(page.evaluate("localStorage.getItem('fake-snake-settings')"))
+        assert saved["touch"] == "swipe"
+        assert not [line for line in console if "Traceback" in line], "\n".join(console)
         browser.close()

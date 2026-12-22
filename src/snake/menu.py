@@ -7,7 +7,8 @@ rows (buttons or choices), which row is selected, and the keys to show at the bo
 from dataclasses import dataclass
 
 from snake import graphics as gfx
-from snake.game import Status
+from snake import touch
+from snake.game import Direction, Status
 from snake.settings import GRAPHICS_PREFIX, Difficulty, Settings
 
 # Row ids: what choosing a row does.
@@ -51,6 +52,8 @@ class View:
     button_hot: bool = False  # the mouse is over it
     countdown: tuple[int, float] | None = None  # (the number to show, how far through it, 0 to 1)
     stats: str | None = None  # the frame-rate readout, when it is turned on
+    dpad: bool = False  # draw the on-screen arrows
+    dpad_pressed: Direction | None = None  # the arrow a finger is on
 
 
 MOVE = (("UP", "DOWN"), "Move")
@@ -62,13 +65,19 @@ PAUSE_HINT = (("P",), "Pause")
 SOUND_HINT = (("M",), "Sound")
 
 
+TOUCH_NOTES = {"swipe": "Swipe to steer", "buttons": "Use the arrows to steer"}
+
+
 def move_selection(selected: int, step: int, count: int) -> int:
     """Move the highlight up or down, coming round at the ends."""
     return (selected + step) % count
 
 
-def game_panel(status: Status, selected: int = 0, score: int = 0) -> Panel | None:
-    """The title, pause or game-over panel for the game's status; none while playing."""
+def game_panel(
+    status: Status, selected: int = 0, score: int = 0, touch_mode: str = "off"
+) -> Panel | None:
+    """The title, pause or game-over panel for the game's status; none while playing.
+    touch_mode ("swipe", "buttons" or "off") changes how the title says to steer."""
     if status is Status.PLAYING:
         return None
     if status is Status.PAUSED:
@@ -100,10 +109,12 @@ def game_panel(status: Status, selected: int = 0, score: int = 0) -> Panel | Non
             note=f"Final score: {score}",
             hints=(MOVE, SELECT, SOUND_HINT),
         )
+    if touch_mode in TOUCH_NOTES:  # fingers, not keys: the key hints would not help
+        return Panel("Fake Snake", rows, selected, note=TOUCH_NOTES[touch_mode])
     return Panel("Fake Snake", rows, selected, hints=(MOVE, SELECT, PAUSE_HINT, SOUND_HINT))
 
 
-SETTINGS_ROWS = ("difficulty", "sound", "volume", "quality", OPEN_GRAPHICS, BACK)
+SETTINGS_ROWS = ("difficulty", "sound", "volume", "touch", "quality", OPEN_GRAPHICS, BACK)
 GRAPHICS_ROWS = (
     *(GRAPHICS_PREFIX + option for option in gfx.OPTIONS),
     "fps",
@@ -138,6 +149,13 @@ def settings_panel(settings: Settings, selected: int = 0, in_game: bool = False)
             f"{settings.volume}%",
             can_decrease=settings.volume > 0,
             can_increase=settings.volume < 100,
+        ),
+        Row(
+            "touch",
+            "Touch controls",
+            touch.LABELS[settings.touch],
+            can_decrease=settings.touch != touch.MODES[0],
+            can_increase=settings.touch != touch.MODES[-1],
         ),
         Row(
             "quality",

@@ -591,3 +591,41 @@ def test_the_frame_rate_readout_is_drawn_only_when_asked(renderer, game):
     quiet = pygame.image.tobytes(renderer.screen.subsurface(strip), "RGB")
     renderer.draw(game, 1.0, 16, View(stats="60 fps"))
     assert pygame.image.tobytes(renderer.screen.subsurface(strip), "RGB") != quiet
+
+
+# --- the on-screen arrows -------------------------------------------------------------------
+
+
+def test_the_arrows_are_drawn_only_when_asked_and_a_pressed_one_looks_different(renderer, game):
+    from snake.menu import View
+    from snake.touch import dpad_buttons
+
+    game.food = (0, 0)
+    # a plain spot: inside the button, clear of its rounded corners and its arrow
+    spot = {d: (r[0] + 9, r[1] + r[3] // 2) for d, r in dpad_buttons(c.SCREEN_SIZE).items()}
+
+    renderer.draw(game, 1.0, 0, View())
+    bare = {d: renderer.screen.get_at(p)[:3] for d, p in spot.items()}
+    renderer.draw(game, 1.0, 16, View(dpad=True))
+    shown = {d: renderer.screen.get_at(p)[:3] for d, p in spot.items()}
+    assert all(shown[d] != bare[d] for d in spot)
+
+    renderer.draw(game, 1.0, 32, View(dpad=True, dpad_pressed=Direction.UP))
+    pressed = {d: renderer.screen.get_at(p)[:3] for d, p in spot.items()}
+    assert pressed[Direction.UP] != shown[Direction.UP]
+    assert all(pressed[d] == shown[d] for d in spot if d is not Direction.UP)
+
+
+def test_the_arrows_are_translucent_so_the_apple_shows_through(renderer, game):
+    from snake.menu import View
+    from snake.touch import dpad_buttons
+
+    x, y, w, h = dpad_buttons(c.SCREEN_SIZE)[Direction.LEFT]
+    game.food = (c.COLUMNS - 3, c.ROWS - 2)
+    probe = (x + w // 2, y + h // 2 + 18)
+    renderer.draw(game, 1.0, 0, View())
+    under = renderer.screen.get_at(probe)[:3]
+    renderer.draw(game, 1.0, 16, View(dpad=True))
+    over = renderer.screen.get_at(probe)[:3]
+    assert over != under
+    assert sum(abs(a - b) for a, b in zip(over, under, strict=True)) < 3 * 255 * 0.5
