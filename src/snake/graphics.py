@@ -9,6 +9,7 @@ from dataclasses import dataclass, fields
 # name -> (what the settings page calls it, its choices from cheapest to richest)
 OPTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
     "smooth_edges": ("Smooth edges", ("off", "on")),  # draw the snake at 2x and scale it down
+    "smoothness": ("Body smoothness", ("coarse", "normal", "fine")),  # how many circles the body is
     "body": ("Body shading", ("simple", "full")),  # three shading layers or five
     "shadow": ("Shadow", ("off", "simple", "soft")),
     "effects": ("Effects", ("off", "reduced", "full")),  # flying bits, confetti, flash, shake
@@ -16,10 +17,19 @@ OPTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
 }
 
 PRESETS: dict[str, dict[str, str]] = {
-    "low": {"smooth_edges": "off", "body": "simple", "shadow": "off", "effects": "off", "face": "simple"},
-    "medium": {"smooth_edges": "on", "body": "simple", "shadow": "simple", "effects": "reduced", "face": "full"},
-    "high": {"smooth_edges": "on", "body": "full", "shadow": "soft", "effects": "full", "face": "full"},
+    "low": {"smooth_edges": "off", "smoothness": "coarse", "body": "simple", "shadow": "off", "effects": "off", "face": "simple"},
+    "medium": {"smooth_edges": "on", "smoothness": "normal", "body": "simple", "shadow": "simple", "effects": "reduced", "face": "full"},
+    "high": {"smooth_edges": "on", "smoothness": "fine", "body": "full", "shadow": "soft", "effects": "full", "face": "full"},
 }  # fmt: skip
+# Shown on the Performance page rather than the Graphics page, but part of the presets all the same.
+PERFORMANCE_OPTIONS = ("smoothness",)
+LOOKS_OPTIONS = tuple(option for option in OPTIONS if option not in PERFORMANCE_OPTIONS)
+
+# How often to draw, as a share of the display's refreshes. Not part of the presets: it depends on
+# the screen (a 144 Hz one wants every 2nd), not on how rich the picture is. Cheapest first.
+FRAME_RATES = ("third", "half", "full")
+FRAME_RATE_LABELS = {"third": "Third", "half": "Half", "full": "Full"}  # of the refreshes
+FRAME_DIVISOR = {"third": 3, "half": 2, "full": 1}
 PRESET_ORDER = ("low", "medium", "high")
 CUSTOM = "custom"
 
@@ -36,6 +46,7 @@ class Graphics:
     """The choice made for each option. The default is the richest, High."""
 
     smooth_edges: str = "on"
+    smoothness: str = "fine"
     body: str = "full"
     shadow: str = "soft"
     effects: str = "full"

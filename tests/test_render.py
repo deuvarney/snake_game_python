@@ -629,3 +629,64 @@ def test_the_arrows_are_translucent_so_the_apple_shows_through(renderer, game):
     over = renderer.screen.get_at(probe)[:3]
     assert over != under
     assert sum(abs(a - b) for a, b in zip(over, under, strict=True)) < 3 * 255 * 0.5
+
+
+# --- body smoothness, and where the arrows go -------------------------------------------------
+
+
+def circles_drawn(renderer, game, smoothness, monkeypatch):
+    """How many circles one frame of the snake takes at this smoothness."""
+    long_straight_snake(game)
+    renderer.graphics = gfx.Graphics(smoothness=smoothness)
+    calls = []
+    real = pygame.draw.circle
+    monkeypatch.setattr(pygame.draw, "circle", lambda *a, **k: (calls.append(1), real(*a, **k))[1])
+    renderer.draw(game, 0.5, 0)
+    monkeypatch.setattr(pygame.draw, "circle", real)
+    return len(calls)
+
+
+def test_a_coarser_body_is_drawn_with_fewer_circles(renderer, game, monkeypatch):
+    counts = {
+        smoothness: circles_drawn(renderer, game, smoothness, monkeypatch)
+        for smoothness in ("fine", "normal", "coarse")
+    }
+    assert counts["fine"] > counts["normal"] > counts["coarse"]
+    assert counts["coarse"] < counts["fine"] * 0.75  # a real saving (the head and spots stay)
+
+
+def test_the_snake_still_covers_its_whole_body_at_every_smoothness(renderer, game):
+    long_straight_snake(game)
+    for smoothness in ("fine", "normal", "coarse"):
+        renderer.graphics = gfx.Graphics(smoothness=smoothness)
+        renderer.draw(game, 1.0, 0)
+        for cell in ((9, 4), (7, 4), (5, 4), (4, 4)):
+            assert is_snake(renderer.screen.get_at(centre(renderer, cell))), (smoothness, cell)
+
+
+def test_a_stride_keeps_the_same_distance_between_the_circles_it_uses():
+    stride = Renderer._stride
+    assert stride(2, c.PATH_SPACING) == 2 and stride(3, c.PATH_SPACING) == 3
+    assert stride(2, c.PATH_SPACING * 2) == 1  # twice as far apart already
+    assert stride(1, c.PATH_SPACING * 2) == 1  # never below one
+    assert stride(3, c.PATH_SPACING * 2) == 2
+
+
+def test_the_arrows_are_drawn_on_the_chosen_side_and_at_the_chosen_size(renderer, game):
+    from snake.menu import View
+
+    game.food = (0, 0)
+    for side in ("left", "right"):
+        for size in ("small", "medium", "large"):
+            renderer.pad_side, renderer.pad_size = side, size
+            rects = renderer.dpad_rects
+            assert rects[Direction.UP][2] == c.DPAD_SIZES[size]
+            renderer.draw(game, 1.0, 0, View())
+            bare = renderer.screen.copy()
+            renderer.draw(game, 1.0, 16, View(dpad=True))
+            x, y, w, h = rects[Direction.RIGHT]
+            probe = (x + 9, y + h // 2)  # inside the right arrow, clear of its corners and arrow
+            assert renderer.screen.get_at(probe)[:3] != bare.get_at(probe)[:3], (side, size)
+            # the same spot on the other side of the window is left alone
+            mirror = (c.SCREEN_WIDTH - 1 - probe[0], probe[1])
+            assert renderer.screen.get_at(mirror)[:3] == bare.get_at(mirror)[:3], (side, size)

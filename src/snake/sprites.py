@@ -125,10 +125,11 @@ def make_blob_shadow(radius: int) -> pygame.Surface:
     return pygame.transform.smoothscale(big, (w, h))
 
 
-def make_dpad_buttons() -> dict[Direction, tuple[pygame.Surface, pygame.Surface]]:
+def make_dpad_buttons(
+    size: int = c.DPAD_BUTTON,
+) -> dict[Direction, tuple[pygame.Surface, pygame.Surface]]:
     """The on-screen arrow buttons, each as (at rest, pressed): a translucent rounded square
     with an arrow. Drawn once; where they go comes from touch.dpad_buttons."""
-    size = c.DPAD_BUTTON
     big = size * _SCALE
     buttons = {}
     for direction in Direction:

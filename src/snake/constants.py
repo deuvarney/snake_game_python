@@ -28,6 +28,8 @@ START_POSITION = (6, 4)
 BODY_RADIUS = 20  # pixels
 HEAD_RADIUS = 22
 PATH_SPACING = 0.07  # cells between the circles the body is drawn from; small enough to look smooth
+# The same by the "body smoothness" option: wider apart draws fewer circles, and looks a little beaded.
+SMOOTHNESS_SPACING = {"fine": PATH_SPACING, "normal": 0.10, "coarse": 0.14}
 SUPERSAMPLE = 2  # the snake is drawn this many times larger, then scaled down, to smooth edges
 # The body is a chain of discs PATH_SPACING apart, which is closer than most of its layers need:
 # a disc's edge scallops by about spacing**2 / (8 * radius). Fewer discs is most of what the snake
@@ -169,11 +171,17 @@ COUNTDOWN_SIZE = 110
 COUNTDOWN_POP = 0.55  # how much bigger a number starts than it ends, as a share of its size
 
 # Touch controls
-SWIPE_DISTANCE = 24  # pixels of the window a finger moves before it counts as a swipe
+SWIPE_DISTANCE = 24  # pixels of the window a finger moves before it counts as a swipe (Medium)
+SWIPE_DISTANCES = {
+    "low": 36,
+    "medium": SWIPE_DISTANCE,
+    "high": 14,
+}  # by sensitivity: high turns sooner
 SWIPE_DOMINANCE = 1.25  # one way must beat the other by this much, so a diagonal waits
-DPAD_BUTTON = 60  # the on-screen arrows: each button's size, the gap between, the margin
+DPAD_BUTTON = 60  # the on-screen arrows: each button's size (Medium), the gap between, the margin
+DPAD_SIZES = {"small": 48, "medium": DPAD_BUTTON, "large": 76}
 DPAD_GAP = 6
-DPAD_MARGIN = 14  # from the bottom right corner of the window
+DPAD_MARGIN = 14  # from the bottom corner of the window, on the side chosen
 DPAD_ALPHA = 105  # translucent, so the snake and the apple can be seen through them
 DPAD_FILL: Colour = (8, 24, 30)
 DPAD_PRESSED: Colour = (96, 226, 206)
