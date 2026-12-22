@@ -6,8 +6,9 @@ rows (buttons or choices), which row is selected, and the keys to show at the bo
 
 from dataclasses import dataclass
 
+from snake import graphics as gfx
 from snake.game import Status
-from snake.settings import Difficulty, Settings
+from snake.settings import GRAPHICS_PREFIX, Difficulty, Settings
 
 # Row ids: what choosing a row does.
 PLAY = "play"
@@ -15,6 +16,7 @@ RESUME = "resume"
 OPEN_SETTINGS = "settings"
 MAIN_MENU = "menu"
 BACK = "back"
+OPEN_GRAPHICS = "graphics"
 
 
 @dataclass(frozen=True)
@@ -48,6 +50,7 @@ class View:
     button: str | None = None  # the corner button: "menu" opens the menu, "close" closes it
     button_hot: bool = False  # the mouse is over it
     countdown: tuple[int, float] | None = None  # (the number to show, how far through it, 0 to 1)
+    stats: str | None = None  # the frame-rate readout, when it is turned on
 
 
 MOVE = (("UP", "DOWN"), "Move")
@@ -100,7 +103,12 @@ def game_panel(status: Status, selected: int = 0, score: int = 0) -> Panel | Non
     return Panel("Fake Snake", rows, selected, hints=(MOVE, SELECT, PAUSE_HINT, SOUND_HINT))
 
 
-SETTINGS_ROWS = ("difficulty", "sound", "volume", BACK)
+SETTINGS_ROWS = ("difficulty", "sound", "volume", "quality", OPEN_GRAPHICS, BACK)
+GRAPHICS_ROWS = (
+    *(GRAPHICS_PREFIX + option for option in gfx.OPTIONS),
+    "fps",
+    BACK,
+)
 SETTINGS_WIDTH = 520  # wide enough for the longest note, so the page never changes size
 
 
@@ -108,6 +116,7 @@ def settings_panel(settings: Settings, selected: int = 0, in_game: bool = False)
     """The settings page. in_game says a game is paused behind it, so a new speed has to wait."""
     options = list(Difficulty)
     index = options.index(settings.difficulty)
+    preset = settings.graphics.preset
     rows = (
         Row(
             "difficulty",
@@ -130,6 +139,14 @@ def settings_panel(settings: Settings, selected: int = 0, in_game: bool = False)
             can_decrease=settings.volume > 0,
             can_increase=settings.volume < 100,
         ),
+        Row(
+            "quality",
+            "Graphics",
+            gfx.label(preset),
+            can_decrease=preset != "low",
+            can_increase=preset in ("low", "medium"),
+        ),
+        Row(OPEN_GRAPHICS, "Customise graphics"),
         Row(BACK, "Back"),
     )
     speed = (
@@ -141,6 +158,43 @@ def settings_panel(settings: Settings, selected: int = 0, in_game: bool = False)
         rows,
         selected,
         note=note,
+        hints=(MOVE, CHANGE, GO_BACK),
+        anchor="centre",
+        min_width=SETTINGS_WIDTH,
+    )
+
+
+GRAPHICS_NOTE = "Lower these if the game stutters. They apply at once."
+
+
+def graphics_panel(settings: Settings, selected: int = 0) -> Panel:
+    """The page where each graphics option is chosen on its own, and the frame-rate readout."""
+    graphics = settings.graphics
+    rows = [
+        Row(
+            GRAPHICS_PREFIX + option,
+            name,
+            gfx.label(getattr(graphics, option)),
+            can_decrease=graphics.can_decrease(option),
+            can_increase=graphics.can_increase(option),
+        )
+        for option, (name, _) in gfx.OPTIONS.items()
+    ]
+    rows.append(
+        Row(
+            "fps",
+            "Show frame rate",
+            "On" if settings.show_fps else "Off",
+            can_decrease=settings.show_fps,
+            can_increase=not settings.show_fps,
+        )
+    )
+    rows.append(Row(BACK, "Back"))
+    return Panel(
+        "Graphics",
+        tuple(rows),
+        selected,
+        note=GRAPHICS_NOTE,
         hints=(MOVE, CHANGE, GO_BACK),
         anchor="centre",
         min_width=SETTINGS_WIDTH,

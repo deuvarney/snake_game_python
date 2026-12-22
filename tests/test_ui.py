@@ -4,9 +4,10 @@ import pygame
 import pytest
 
 from snake import constants as c
+from snake import graphics as gfx
 from snake import ui
 from snake.game import Status
-from snake.menu import Panel, Row, game_panel, settings_panel
+from snake.menu import SETTINGS_ROWS, Panel, Row, game_panel, graphics_panel, settings_panel
 from snake.settings import Difficulty, Settings
 
 
@@ -91,6 +92,8 @@ ALL_PANELS = [
     ("won", game_panel(Status.WON)),
     ("settings", settings_panel(Settings())),
     ("settings in game", settings_panel(Settings(Difficulty.EXPERT, False, 0), 3, True)),
+    ("graphics", graphics_panel(Settings())),
+    ("graphics on the last row", graphics_panel(Settings(show_fps=True), 6)),
 ]
 
 
@@ -100,7 +103,7 @@ def test_every_panel_fits_inside_the_board(name, panel, fonts, canvas, board):
     assert board.contains(rect), (name, rect)
 
 
-@pytest.mark.parametrize("selected", range(4))
+@pytest.mark.parametrize("selected", range(len(SETTINGS_ROWS)))
 def test_every_row_can_be_highlighted(selected, fonts, canvas, board):
     ui.draw_panel(canvas, fonts, settings_panel(Settings(), selected), board)
 
@@ -131,13 +134,40 @@ def test_the_settings_page_never_changes_size_whatever_is_chosen(fonts, canvas, 
     for d in Difficulty:
         for s in (True, False):
             for v in range(0, 101, 10):
-                for selected in range(4):
+                for selected in range(len(SETTINGS_ROWS)):
                     for in_game in (False, True):
-                        panel = settings_panel(Settings(d, s, v), selected, in_game)
-                        sizes.add(ui.draw_panel(canvas, fonts, panel, board).size)
-                        places.add(tuple(ui.panel_layout(fonts, panel, board).rect))
+                        for preset in (*gfx.PRESET_ORDER, "custom"):
+                            graphics = (
+                                gfx.Graphics(shadow="off") if preset == "custom" else gfx.Graphics()
+                            )
+                            if preset != "custom":
+                                graphics.use_preset(preset)
+                            panel = settings_panel(Settings(d, s, v, graphics), selected, in_game)
+                            sizes.add(ui.draw_panel(canvas, fonts, panel, board).size)
+                            places.add(tuple(ui.panel_layout(fonts, panel, board).rect))
     assert len(sizes) == 1
     assert len(places) == 1  # and so it does not move either
+
+
+def test_the_graphics_page_never_changes_size_whatever_is_chosen(fonts, canvas, board):
+    import itertools
+
+    sizes, places = set(), set()
+    choices = [gfx.OPTIONS[option][1] for option in gfx.OPTIONS]
+    for combo in itertools.product(*choices):
+        graphics = gfx.Graphics(**dict(zip(gfx.OPTIONS, combo, strict=True)))
+        for show_fps in (False, True):
+            for selected in (0, 6):
+                panel = graphics_panel(Settings(graphics=graphics, show_fps=show_fps), selected)
+                sizes.add(ui.draw_panel(canvas, fonts, panel, board).size)
+                places.add(tuple(ui.panel_layout(fonts, panel, board).rect))
+    assert len(sizes) == 1 and len(places) == 1
+
+
+def test_the_graphics_note_fits_without_widening_the_panel(fonts):
+    panel = graphics_panel(Settings())
+    note = fonts.text("body", c.SMALL_SIZE, panel.note, c.MUTED)
+    assert note.get_width() <= panel.min_width - 2 * c.PANEL_PAD_X
 
 
 def test_the_longest_settings_note_fits_without_widening_the_panel(fonts):

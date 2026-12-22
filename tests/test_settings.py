@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+from snake.graphics import Graphics
 from snake.settings import (
     Difficulty,
     Settings,
@@ -136,3 +137,62 @@ def test_odd_volumes_are_rounded_to_a_step_and_booleans_are_not_numbers():
 
 def test_an_unknown_difficulty_falls_back_to_regular():
     assert Settings.from_dict({"difficulty": "nightmare"}).difficulty is Difficulty.REGULAR
+
+
+# --- graphics and the frame-rate readout ---------------------------------------------------
+
+
+def test_graphics_start_on_high_and_the_readout_off():
+    s = Settings()
+    assert s.graphics.preset == "high" and not s.show_fps
+
+
+def test_the_graphics_preset_and_single_options_adjust_through_settings():
+    s = Settings()
+    s.adjust("quality", -1)
+    assert s.graphics.preset == "medium"
+    s.adjust("gfx_face", -1)
+    assert s.graphics.face == "simple" and s.graphics.preset == "custom"
+    assert s.graphics.effects == "reduced"  # Medium's choice
+    s.adjust("gfx_effects", +1)
+    s.adjust("gfx_effects", +1, wrap=True)  # full goes round to off
+    assert s.graphics.effects == "off"
+
+
+def test_an_unknown_graphics_option_is_an_error():
+    with pytest.raises(ValueError):
+        Settings().adjust("gfx_sparkle", +1)
+
+
+def test_the_frame_rate_readout_works_like_sound():
+    s = Settings()
+    s.adjust("fps", +1)
+    assert s.show_fps
+    s.adjust("fps", -1)
+    assert not s.show_fps
+    s.adjust("fps", 0, wrap=True)
+    assert s.show_fps
+
+
+def test_graphics_settings_survive_a_save_and_load():
+    store = MemoryStore()
+    mine = Settings(graphics=Graphics(shadow="off", effects="reduced"), show_fps=True)
+    save_settings(mine, store)
+    loaded = load_settings(store)
+    assert loaded == mine and loaded.graphics.preset == "custom"
+
+
+def test_settings_saved_before_graphics_existed_still_load():
+    store = MemoryStore()
+    store.write(json.dumps({"version": 1, "difficulty": "hard", "sound": False, "volume": 30}))
+    loaded = load_settings(store)
+    assert loaded.difficulty is Difficulty.HARD and loaded.graphics == Graphics()
+    assert not loaded.show_fps
+
+
+def test_damaged_graphics_in_a_saved_file_are_ignored():
+    store = MemoryStore()
+    store.write(json.dumps({"difficulty": "hard", "graphics": {"shadow": 7}, "show_fps": "yes"}))
+    loaded = load_settings(store)
+    assert loaded.difficulty is Difficulty.HARD
+    assert loaded.graphics == Graphics() and not loaded.show_fps

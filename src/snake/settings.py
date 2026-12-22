@@ -1,11 +1,14 @@
-"""Player settings: difficulty and sound, saved between runs. No pygame."""
+"""Player settings: difficulty, sound and graphics, saved between runs. No pygame."""
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
+
+from snake.graphics import OPTIONS, Graphics
 
 VERSION = 1
 VOLUME_STEP = 10
+GRAPHICS_PREFIX = "gfx_"  # a single graphics option is adjusted as "gfx_" + its name
 
 
 class Difficulty(Enum):
@@ -37,14 +40,13 @@ class Difficulty(Enum):
         return next((d for d in cls if d.key == key), None)
 
 
-CHOICES = ("difficulty", "sound", "volume")
-
-
 @dataclass
 class Settings:
     difficulty: Difficulty = Difficulty.REGULAR
     sound: bool = True
     volume: int = 80  # percent, in steps of VOLUME_STEP
+    graphics: Graphics = field(default_factory=Graphics)
+    show_fps: bool = False  # the frame-rate readout (also on F3)
 
     @property
     def master_volume(self) -> float:
@@ -54,7 +56,11 @@ class Settings:
     def adjust(self, name: str, step: int, wrap: bool = False) -> None:
         """Move a setting one choice up (+1) or down (-1). With wrap, going past the end comes
         round to the other; without, it stops there."""
-        if name == "difficulty":
+        if name == "quality":  # the graphics preset
+            self.graphics.step_preset(step, wrap)
+        elif name.startswith(GRAPHICS_PREFIX) and name[len(GRAPHICS_PREFIX) :] in OPTIONS:
+            self.graphics.adjust(name[len(GRAPHICS_PREFIX) :], step, wrap)
+        elif name == "difficulty":
             options = list(Difficulty)
             index = options.index(self.difficulty) + step
             index = index % len(options) if wrap else min(max(index, 0), len(options) - 1)
@@ -62,6 +68,8 @@ class Settings:
         elif name == "sound":
             # Off then On: stepping right turns it on, left turns it off, and wrapping flips it.
             self.sound = not self.sound if wrap else step > 0
+        elif name == "fps":
+            self.show_fps = not self.show_fps if wrap else step > 0
         elif name == "volume":
             levels = 100 // VOLUME_STEP + 1
             index = self.volume // VOLUME_STEP + step
@@ -76,6 +84,8 @@ class Settings:
             "difficulty": self.difficulty.key,
             "sound": self.sound,
             "volume": self.volume,
+            "graphics": self.graphics.to_dict(),
+            "show_fps": self.show_fps,
         }
 
     @classmethod
@@ -92,6 +102,9 @@ class Settings:
         volume = data.get("volume")
         if isinstance(volume, int) and not isinstance(volume, bool) and 0 <= volume <= 100:
             settings.volume = round(volume / VOLUME_STEP) * VOLUME_STEP
+        settings.graphics = Graphics.from_dict(data.get("graphics"))
+        if isinstance(data.get("show_fps"), bool):
+            settings.show_fps = data["show_fps"]
         return settings
 
 

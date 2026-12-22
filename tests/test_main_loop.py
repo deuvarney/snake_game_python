@@ -6,6 +6,7 @@ import pygame
 import pytest
 
 from snake import constants as c
+from snake import menu
 from snake.app import App
 from snake.game import Status
 from snake.settings import Difficulty
@@ -319,10 +320,19 @@ def test_choosing_settings_opens_the_settings_page_and_escape_comes_back(app):
     assert app.panel().selected == 1  # back on "Settings", where it was
 
 
+BACK_ROW = menu.SETTINGS_ROWS.index(menu.BACK)
+GRAPHICS_ROW = menu.SETTINGS_ROWS.index(menu.OPEN_GRAPHICS)
+QUALITY_ROW = menu.SETTINGS_ROWS.index("quality")
+
+
+def go_to_row(app, index):
+    for _ in range(index - app.selected):
+        app.handle(key(pygame.K_DOWN))
+
+
 def test_the_back_row_leaves_settings(app):
     open_settings(app)
-    for _ in range(3):
-        app.handle(key(pygame.K_DOWN))
+    go_to_row(app, BACK_ROW)
     app.handle(key(pygame.K_RETURN))
     assert app.page.value == "game"
 
@@ -360,8 +370,7 @@ def test_sound_and_volume_can_be_changed(app):
 
 def test_left_and_right_on_back_do_nothing(app):
     open_settings(app)
-    for _ in range(3):
-        app.handle(key(pygame.K_DOWN))
+    go_to_row(app, BACK_ROW)
     before = app.settings.to_dict()
     app.handle(key(pygame.K_LEFT))
     app.handle(key(pygame.K_RIGHT))
@@ -568,7 +577,7 @@ def test_clicking_a_choice_goes_round_and_clicking_back_leaves(app):
     app.handle(click(row_centre(app, 1)))
     app.handle(click(row_centre(app, 1)))  # the sound row
     assert not app.settings.sound
-    app.handle(click(row_centre(app, 3)))  # Back
+    app.handle(click(row_centre(app, BACK_ROW)))
     assert app.page.value == "game"
 
 
@@ -725,3 +734,129 @@ def test_resuming_again_after_cancelling_gives_a_fresh_count(paused):
     paused.handle(key(pygame.K_ESCAPE))
     paused.handle(key(pygame.K_RETURN))
     assert paused.view().countdown == (3, 0.0)
+
+
+# --- graphics --------------------------------------------------------------------------------
+
+
+def open_graphics(app):
+    open_settings(app)
+    go_to_row(app, GRAPHICS_ROW)
+    app.handle(key(pygame.K_RETURN))
+
+
+def test_the_renderer_starts_with_the_saved_graphics(app):
+    assert app.renderer.graphics is app.settings.graphics
+
+
+def test_the_graphics_preset_changes_what_the_renderer_draws_at_once(app):
+    open_settings(app)
+    go_to_row(app, QUALITY_ROW)
+    app.handle(key(pygame.K_LEFT))
+    assert app.settings.graphics.preset == "medium"
+    assert app.renderer.graphics is app.settings.graphics
+    app.handle(key(pygame.K_LEFT))
+    assert app.renderer.graphics.preset == "low" and not app.renderer.graphics.smooth
+
+
+def test_customise_graphics_opens_its_own_page_and_escape_goes_back_one_page(app):
+    open_graphics(app)
+    assert app.page.value == "graphics" and app.panel().heading == "Graphics"
+    assert app.panel().selected == 0
+    app.handle(key(pygame.K_ESCAPE))
+    assert app.page.value == "settings" and app.panel().selected == GRAPHICS_ROW
+    app.handle(key(pygame.K_ESCAPE))
+    assert app.page.value == "game"
+
+
+def test_the_back_row_of_the_graphics_page_goes_back_to_settings(app):
+    open_graphics(app)
+    go_to_row(app, len(menu.GRAPHICS_ROWS) - 1)
+    app.handle(key(pygame.K_RETURN))
+    assert app.page.value == "settings"
+
+
+def test_left_and_right_on_customise_graphics_change_nothing(app):
+    open_settings(app)
+    go_to_row(app, GRAPHICS_ROW)
+    before = app.settings.to_dict()
+    app.handle(key(pygame.K_LEFT))
+    app.handle(key(pygame.K_RIGHT))
+    assert app.settings.to_dict() == before and app.page.value == "settings"
+
+
+def test_one_option_can_be_changed_and_the_preset_becomes_custom(app):
+    open_graphics(app)
+    go_to_row(app, list(menu.GRAPHICS_ROWS).index("gfx_shadow"))
+    app.handle(key(pygame.K_LEFT))
+    assert app.settings.graphics.shadow == "simple"
+    assert app.renderer.graphics.shadow == "simple"
+    app.handle(key(pygame.K_ESCAPE))
+    assert app.panel().rows[QUALITY_ROW].value == "Custom"
+
+
+def test_enter_goes_round_an_options_choices(app):
+    open_graphics(app)
+    go_to_row(app, list(menu.GRAPHICS_ROWS).index("gfx_effects"))
+    seen = []
+    for _ in range(3):
+        app.handle(key(pygame.K_RETURN))
+        seen.append(app.settings.graphics.effects)
+    assert seen == ["off", "reduced", "full"]
+
+
+def test_the_corner_button_goes_back_a_page_from_graphics(app):
+    open_graphics(app)
+    assert app.button_state() == "close"
+    app.handle(click(c.MENU_BUTTON[:2]))
+    assert app.page.value == "settings"
+
+
+def test_graphics_pages_can_be_clicked(app):
+    open_settings(app)
+    app.handle(click(row_centre(app, GRAPHICS_ROW)))
+    assert app.page.value == "graphics"
+    shadow = list(menu.GRAPHICS_ROWS).index("gfx_shadow")
+    app.handle(click(arrow_centre(app, shadow, -1)))
+    assert app.settings.graphics.shadow == "simple"
+    app.handle(click(row_centre(app, len(menu.GRAPHICS_ROWS) - 1)))  # Back
+    assert app.page.value == "settings"
+
+
+def test_graphics_are_saved_and_loaded_next_time(tmp_path):
+    first = settings_app(tmp_path)
+    open_settings(first)
+    go_to_row(first, QUALITY_ROW)
+    first.handle(key(pygame.K_LEFT))
+    first.handle(key(pygame.K_LEFT))  # Low
+    second = settings_app(tmp_path)
+    assert second.settings.graphics.preset == "low"
+    assert second.renderer.graphics.preset == "low"
+
+
+# --- the frame-rate readout ------------------------------------------------------------------
+
+
+def test_f3_shows_and_hides_the_readout_and_it_is_remembered(tmp_path):
+    first = settings_app(tmp_path)
+    assert first.view().stats is None
+    first.handle(key(pygame.K_F3))
+    assert first.view().stats and "fps" in first.view().stats
+    assert settings_app(tmp_path).settings.show_fps
+    first.handle(key(pygame.K_F3))
+    assert first.view().stats is None
+
+
+def test_the_readout_can_be_turned_on_from_the_graphics_page(app):
+    open_graphics(app)
+    go_to_row(app, list(menu.GRAPHICS_ROWS).index("fps"))
+    app.handle(key(pygame.K_RIGHT))
+    assert app.view().stats is not None
+
+
+def test_the_loop_feeds_the_readout(play, app):
+    app.settings.show_fps = True
+    play([[], [], []])  # three frames, each reported as lasting one move
+    assert app.stats.fps == pytest.approx(1000 / INTERVAL)
+    assert app.stats.draw_avg_ms > 0
+    assert str(len(app.game.snake)) in app.view().stats

@@ -34,6 +34,9 @@ SUPERSAMPLE = 2  # the snake is drawn this many times larger, then scaled down, 
 # costs each frame, so a layer whose edge is soft or low in contrast uses every Nth disc (see
 # BODY_STRIDES, one per body layer), and so does the shadow. Check by eye before raising these.
 SHADOW_STRIDE = 3
+# The shadow's passes, widest and faintest first: (pixels wider than the body, alpha).
+SHADOW_PASSES = {"soft": ((5, 26), (3, 36), (1, 46)), "simple": ((3, 46),), "off": ()}
+SIMPLE_BODY_LAYERS = (0, 2, 4)  # which of BODY_LAYERS "simple" body shading keeps
 BULGE_SIZE = 0.38  # how much wider the body gets round a meal, as a fraction of its width
 BULGE_WIDTH = 0.5  # how many cells long the swelling is, roughly
 MARK_SPACING = 0.9  # cells between the markings along the back
@@ -122,6 +125,8 @@ SCORE_SIZE = 34
 ROW_SIZE = 28
 BODY_SIZE = 20
 SMALL_SIZE = 17
+STATS_SIZE = 14  # the frame-rate readout, in the frame under the board
+STATS_Y = SCREEN_HEIGHT - MARGIN // 2 + 1
 KEY_SIZE = 16
 
 # Menu panels
