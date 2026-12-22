@@ -19,6 +19,7 @@ from snake.motion import (
     resample,
     smooth,
     snake_path,
+    stride_indices,
     trim_path,
 )
 from snake.particles import Particles
@@ -26,6 +27,19 @@ from snake.sprites import make_apple, make_blob_shadow, make_board
 from snake.ui import Fonts, draw_menu_button, draw_panel, draw_text
 
 Layers = list[tuple[float, float, c.Colour]]
+
+
+def _uniform_steps(centres_x, centres_y):
+    """((first, step) for x, (first, step) for y) if the cell centres are evenly spaced, else None."""
+    result = []
+    for centres in (centres_x, centres_y):
+        if len(centres) < 2:
+            return None
+        step = centres[1] - centres[0]
+        if any(abs((b - a) - step) > 1e-9 for a, b in zip(centres, centres[1:], strict=False)):
+            return None
+        result.append((centres[0], step))
+    return result[0], result[1]
 
 
 class Renderer:
@@ -50,6 +64,8 @@ class Renderer:
         self._dt_ms = 0
         self.centres_x = [left + w / 2 for left, _, w, _ in rects[0]]
         self.centres_y = [row[0][1] + row[0][3] / 2 for row in rects]
+        self._affine = _uniform_steps(self.centres_x, self.centres_y)
+        self._layer: pygame.Surface | None = None  # the snake's drawing layer, reused each frame
 
         self.board = make_board(rects)
         self.apple = make_apple(c.FOOD_RADIUS)
@@ -72,6 +88,16 @@ class Renderer:
             self._along(self.centres_x, point[0] - 0.5),
             self._along(self.centres_y, point[1] - 0.5),
         )
+
+    def _pixels_many(self, points: list[tuple[float, float]]) -> list[tuple[float, float]]:
+        """_pixels for a whole path at once. The snake never leaves the board, so on an even
+        grid (which this is) a straight formula does, without a function call for each point."""
+        if self._affine is None:
+            return [self._pixels(p) for p in points]
+        (x0, step_x), (y0, step_y) = self._affine
+        x0 -= 0.5 * step_x
+        y0 -= 0.5 * step_y
+        return [(x0 + p[0] * step_x, y0 + p[1] * step_y) for p in points]
 
     def _cell_centre(self, position: tuple[int, int]) -> tuple[float, float]:
         x, y = position
@@ -107,8 +133,10 @@ class Renderer:
         self._draw_countdown(view)
         self._draw_panel(game, view)
 
-        self.target.fill(c.FRAME_EDGE)
-        self.target.blit(self.screen, self._shake_offset())
+        offset = self._shake_offset()
+        if offset != (0, 0):
+            self.target.fill(c.FRAME_EDGE)  # the shaken picture leaves a strip of the window bare
+        self.target.blit(self.screen, offset)
         pygame.display.update()
 
     # --- effects -------------------------------------------------------------------
@@ -222,22 +250,63 @@ class Renderer:
             self._blit_sprite(self.apple_shadow, (cx + 3, cy + c.FOOD_RADIUS * 0.8), grow)
             self._blit_sprite(self.apple, (cx, cy - lift), grow)
 
-    def _draw_discs(
-        self, layer, points, radius, layers: Layers, scale: int, origin, widths=None
-    ) -> None:
-        """Draw a shaded tube: for each layer, a disc at every point, shifted toward the light.
+    @staticmethod
+    def _discs(points, radius, widths, scale, origin):
+        """The discs a body is drawn from, as (x, y, radius) on the supersampled layer.
 
-        widths, if given, multiplies the radius at each point (for the swelling of a meal).
-        """
-        lx, ly = c.LIGHT
+        widths multiplies the radius at each point (the swelling of a meal)."""
         ox, oy = origin
-        widths = widths or [1.0] * len(points)
-        for fraction, shift, colour in layers:
-            for (x, y), w in zip(points, widths, strict=True):
-                dx = lx * radius * w * shift * 0.55
-                dy = ly * radius * w * shift * 0.55
-                r = radius * w * fraction * scale
-                pygame.draw.circle(layer, colour, ((x - ox + dx) * scale, (y - oy + dy) * scale), r)
+        return [
+            ((x - ox) * scale, (y - oy) * scale, radius * w * scale)
+            for (x, y), w in zip(points, widths, strict=True)
+        ]
+
+    @staticmethod
+    def _draw_tube(layer, discs, layers: Layers, strides: list[int]) -> None:
+        """Draw a shaded tube from discs given head first: for each layer, a disc at each point,
+        shifted toward the light, the tail end first so the head end lies on top.
+
+        strides says how many of the discs each layer needs: every Nth (see BODY_STRIDES)."""
+        lx, ly = c.LIGHT
+        circle = pygame.draw.circle
+        chosen: dict[int, list] = {}  # the discs for each stride, tail first
+        for (fraction, shift, colour), stride in zip(layers, strides, strict=True):
+            if stride not in chosen:
+                chosen[stride] = [discs[i] for i in reversed(stride_indices(len(discs), stride))]
+            kx, ky = lx * shift * 0.55, ly * shift * 0.55
+            for x, y, r in chosen[stride]:
+                circle(layer, colour, (x + kx * r, y + ky * r), r * fraction)
+
+    @staticmethod
+    def _draw_shadow(layer, discs, scale) -> None:
+        """The soft shadow: three passes, widest and faintest first. Each disc replaces what is
+        under it rather than adding, so overlaps do not darken."""
+        sx, sy = c.SHADOW_OFFSET[0] * scale, c.SHADOW_OFFSET[1] * scale
+        circle = pygame.draw.circle
+        soft = [discs[i] for i in reversed(stride_indices(len(discs), c.SHADOW_STRIDE))]
+        for grow, alpha in ((5, 26), (3, 36), (1, 46)):
+            colour, extra = (0, 30, 30, alpha), grow * scale
+            for x, y, r in soft:
+                circle(layer, colour, (x + sx, y + sy), r + extra)
+
+    def _snake_layer(self, width: int, height: int) -> pygame.Surface:
+        """A cleared transparent surface of this size to draw the snake on. One big surface is
+        kept and a corner of it used, rather than making (and clearing) a new one every frame."""
+        if (
+            self._layer is None
+            or self._layer.get_width() < width
+            or self._layer.get_height() < height
+        ):
+            self._layer = pygame.Surface(
+                (
+                    max(width, self.screen.get_width() * c.SUPERSAMPLE),
+                    max(height, self.screen.get_height() * c.SUPERSAMPLE),
+                ),
+                pygame.SRCALPHA,
+            )
+        layer = self._layer.subsurface((0, 0, width, height))
+        layer.fill((0, 0, 0, 0))
+        return layer
 
     def _draw_snake(self, game: Game, progress: float) -> None:
         path = smooth(snake_path(game.previous_snake, game.snake, progress, game.grew))
@@ -256,7 +325,7 @@ class Renderer:
                     x, y, c.SNAKE_BITS, 2, speed=(15, 70), life_ms=(250, 450), size=(2.5, 5.0)
                 )
         cells = resample(path, c.PATH_SPACING)
-        body = [self._pixels(p) for p in cells]
+        body = self._pixels_many(cells)
         scale = c.SUPERSAMPLE
 
         # Work on just the part of the screen the snake covers, at a larger size.
@@ -270,8 +339,7 @@ class Renderer:
             int(max(xs) - min(xs)) + 2 * pad,
             int(max(ys) - min(ys)) + 2 * pad,
         ).clip(self.screen.get_rect())
-        layer = pygame.Surface((area.w * scale, area.h * scale), pygame.SRCALPHA)
-        layer.fill((0, 0, 0, 0))
+        layer = self._snake_layer(area.w * scale, area.h * scale)
         origin = area.topleft
 
         # Meals swell the body where they are. A meal in cell i is at distance
@@ -281,21 +349,9 @@ class Renderer:
         meals = [progress + i - 1 for i in game.meals]
         widths = bulge_scales(distances, meals, distances[-1], c.BULGE_SIZE, c.BULGE_WIDTH)
 
-        # Shadow, softest edge first; it is opaque-on-replace so overlaps don't darken.
-        sx, sy = c.SHADOW_OFFSET
-        for grow, alpha in ((5, 26), (3, 36), (1, 46)):
-            for (x, y), w in reversed(list(zip(body, widths, strict=True))):
-                r = (c.BODY_RADIUS * w + grow) * scale
-                pygame.draw.circle(
-                    layer,
-                    (0, 30, 30, alpha),
-                    ((x + sx - origin[0]) * scale, (y + sy - origin[1]) * scale),
-                    r,
-                )
-
-        self._draw_discs(
-            layer, body[::-1], c.BODY_RADIUS, c.BODY_LAYERS, scale, origin, widths[::-1]
-        )
+        discs = self._discs(body, c.BODY_RADIUS, widths, scale, origin)
+        self._draw_shadow(layer, discs, scale)
+        self._draw_tube(layer, discs, c.BODY_LAYERS, c.BODY_STRIDES)
         self._draw_marks(layer, path, origin)
 
         # The face: which way the head points and where the food is from it.
@@ -308,7 +364,8 @@ class Renderer:
 
         head = body[0]
         self._draw_tongue(layer, head, facing, origin)
-        self._draw_discs(layer, [head], c.HEAD_RADIUS, c.HEAD_LAYERS, scale, origin)
+        head_disc = self._discs([head], c.HEAD_RADIUS, [1.0], scale, origin)
+        self._draw_tube(layer, head_disc, c.HEAD_LAYERS, [1] * len(c.HEAD_LAYERS))
         self._draw_mouth(layer, head, facing, origin)
         self._draw_eyes(layer, head, facing, origin)
 
@@ -444,7 +501,7 @@ class Renderer:
         scale = c.SUPERSAMPLE
         length = sum(math.dist(a, b) for a, b in zip(path, path[1:], strict=False))
         lx, ly = c.LIGHT
-        for cell in points_at(resample(path, 0.05), mark_distances(c.MARK_SPACING, length)):
+        for cell in points_at(path, mark_distances(c.MARK_SPACING, length)):
             x, y = self._pixels(cell)
             x += lx * c.BODY_RADIUS * 0.2
             y += ly * c.BODY_RADIUS * 0.2

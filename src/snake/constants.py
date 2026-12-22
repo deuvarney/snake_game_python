@@ -29,6 +29,11 @@ BODY_RADIUS = 20  # pixels
 HEAD_RADIUS = 22
 PATH_SPACING = 0.07  # cells between the circles the body is drawn from; small enough to look smooth
 SUPERSAMPLE = 2  # the snake is drawn this many times larger, then scaled down, to smooth edges
+# The body is a chain of discs PATH_SPACING apart, which is closer than most of its layers need:
+# a disc's edge scallops by about spacing**2 / (8 * radius). Fewer discs is most of what the snake
+# costs each frame, so a layer whose edge is soft or low in contrast uses every Nth disc (see
+# BODY_STRIDES, one per body layer), and so does the shadow. Check by eye before raising these.
+SHADOW_STRIDE = 3
 BULGE_SIZE = 0.38  # how much wider the body gets round a meal, as a fraction of its width
 BULGE_WIDTH = 0.5  # how many cells long the swelling is, roughly
 MARK_SPACING = 0.9  # cells between the markings along the back
@@ -83,6 +88,8 @@ BODY_LAYERS = [
     (0.58, 0.70, (108, 216, 112)),
     (0.32, 0.95, (176, 244, 170)),
 ]
+BODY_STRIDES = [1, 1, 2, 2, 1]  # the discs each of those layers uses: every Nth. The dark outline
+# and the layer inside it stay dense, because their edges are what you see against the board.
 HEAD_LAYERS = [
     (1.00, 0.00, (20, 96, 44)),
     (0.92, 0.18, (52, 170, 66)),

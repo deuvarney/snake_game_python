@@ -440,3 +440,28 @@ def test_the_difficulty_is_shown_in_the_score_bar(renderer, game):
     plain = pygame.image.tobytes(renderer.screen, "RGB")
     renderer.draw(game, 1.0, 0, View(difficulty="Expert"))
     assert pygame.image.tobytes(renderer.screen, "RGB") != plain
+
+
+def test_the_snake_layer_is_cleared_between_frames(renderer, game):
+    """The layer the snake is drawn on is reused, so what was drawn on it must not linger."""
+    long_straight_snake(game)
+    renderer.draw(game, 1.0, 0)
+    tail = centre(renderer, (4, 4))
+    assert is_snake(renderer.screen.get_at(tail))
+
+    game.snake = [(9, 1), (10, 1)]  # a short snake elsewhere: the old body is gone
+    game.previous_snake = [(8, 1), (9, 1)]
+    renderer.draw(game, 1.0, 16)
+    assert not is_snake(renderer.screen.get_at(tail))
+    # and a snake bigger than any before still fits the reused layer
+    game.snake = [(x, 4) for x in range(11, -1, -1)]
+    game.previous_snake = game.snake[1:] + [(-1, 4)]
+    renderer.draw(game, 1.0, 32)
+    assert is_snake(renderer.screen.get_at(centre(renderer, (0, 4))))
+
+
+def test_pixels_for_a_whole_path_match_one_at_a_time(renderer):
+    path = [(0.5, 0.5), (3.25, 1.75), (6.0, 4.5), (11.5, 8.5), (0.5, 8.5)]
+    fast = [v for point in renderer._pixels_many(path) for v in point]
+    slow = [v for p in path for v in renderer._pixels(p)]
+    assert fast == pytest.approx(slow)

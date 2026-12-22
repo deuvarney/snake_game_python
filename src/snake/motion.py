@@ -4,6 +4,7 @@ Coordinates here are in cells, with a cell's centre at (column + 0.5, row + 0.5)
 """
 
 import math
+from bisect import bisect_left, bisect_right
 from collections.abc import Sequence
 
 from snake.game import Position
@@ -66,12 +67,15 @@ def resample(points: Sequence[Point], spacing: float) -> list[Point]:
     out = [points[0]]
     carried = 0.0  # distance covered since the last emitted point
     for a, b in zip(points, points[1:], strict=False):
-        length = ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) ** 0.5
+        ax, ay = a
+        dx, dy = b[0] - ax, b[1] - ay
+        length = (dx * dx + dy * dy) ** 0.5
         if length == 0:
             continue
         travelled = spacing - carried
         while travelled <= length:
-            out.append(_lerp(a, b, travelled / length))
+            t = travelled / length
+            out.append((ax + dx * t, ay + dy * t))
             travelled += spacing
         carried = length - (travelled - spacing)
     if out[-1] != points[-1]:
@@ -127,6 +131,10 @@ def arc_lengths(points: Sequence[Point]) -> list[float]:
     return out
 
 
+# Beyond this many widths from a meal its swelling is under a billionth, so it is not worked out.
+_BULGE_REACH = 4.5
+
+
 def bulge_scales(
     distances: Sequence[float],
     meals: Sequence[float],
@@ -138,19 +146,37 @@ def bulge_scales(
 
     Each meal (given as its distance from the head) swells the body round it, in a smooth
     bump. The swelling grows out of the head and shrinks away into the tail, so it never
-    pops in or out. Overlapping swellings don't add up; the biggest wins.
+    pops in or out. Overlapping swellings don't add up; the biggest wins. distances must
+    be ascending, as they are along a path, so each meal need only look at the points near it.
     """
     fade_in, fade_out = 0.8, 1.0
-    scales = []
-    for d in distances:
-        swell = 0.0
-        for meal in meals:
-            strength = min(max(meal / fade_in, 0.0), 1.0) * min(
-                max((length - meal) / fade_out, 0.0), 1.0
-            )
-            swell = max(swell, strength * math.exp(-(((d - meal) / width) ** 2)))
-        scales.append(1 + size * swell)
-    return scales
+    swells = [0.0] * len(distances)
+    reach = _BULGE_REACH * width
+    for meal in meals:
+        strength = min(max(meal / fade_in, 0.0), 1.0) * min(
+            max((length - meal) / fade_out, 0.0), 1.0
+        )
+        if strength <= 0:
+            continue
+        for i in range(bisect_left(distances, meal - reach), bisect_right(distances, meal + reach)):
+            swell = strength * math.exp(-(((distances[i] - meal) / width) ** 2))
+            if swell > swells[i]:
+                swells[i] = swell
+    return [1 + size * swell for swell in swells]
+
+
+def stride_indices(count: int, step: int) -> list[int]:
+    """Indices 0, step, 2 * step ... of a list of `count`, and always the last one.
+
+    For drawing only every few of a path's densely spaced points where an edge is soft or
+    smooth enough not to need them all, without shortening the path at the far end.
+    """
+    if count <= 0:
+        return []
+    indices = list(range(0, count, max(1, step)))
+    if indices[-1] != count - 1:
+        indices.append(count - 1)
+    return indices
 
 
 def trim_path(points: Sequence[Point], keep: float) -> list[Point]:

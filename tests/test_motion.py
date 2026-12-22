@@ -13,6 +13,7 @@ from snake.motion import (
     resample,
     smooth,
     snake_path,
+    stride_indices,
     trim_path,
 )
 
@@ -233,3 +234,37 @@ def test_trim_longer_than_the_path_changes_nothing():
 def test_trim_to_nothing_leaves_just_the_head():
     out = trim_path([(0.0, 0.0), (1.0, 0.0)], 0.0)
     assert out[0] == (0.0, 0.0) and length(out) == 0
+
+
+def slow_bulge_scales(distances, meals, length, size=0.38, width=0.5):
+    """The plain way: every meal against every point."""
+    out = []
+    for d in distances:
+        swell = 0.0
+        for meal in meals:
+            strength = min(max(meal / 0.8, 0.0), 1.0) * min(max((length - meal) / 1.0, 0.0), 1.0)
+            swell = max(swell, strength * math.exp(-(((d - meal) / width) ** 2)))
+        out.append(1 + size * swell)
+    return out
+
+
+def test_bulge_scales_agree_with_the_plain_calculation():
+    distances = [i * 0.07 for i in range(300)]  # a 21-cell snake, drawn densely
+    meals = [-0.3, 0.0, 0.4, 3.0, 3.2, 9.1, 17.0, 20.5, 20.9, 25.0]
+    fast = bulge_scales(distances, meals, distances[-1])
+    slow = slow_bulge_scales(distances, meals, distances[-1])
+    assert fast == pytest.approx(slow, abs=1e-6)
+
+
+def test_bulge_scales_leave_the_body_alone_far_from_a_meal():
+    scales = bulge_scales([i * 0.1 for i in range(100)], [2.0], 10.0)
+    assert scales[-1] == 1.0 and scales[0] == pytest.approx(1.0, abs=1e-6)
+    assert max(scales) > 1.3
+
+
+def test_stride_indices_take_every_nth_and_always_the_last():
+    assert stride_indices(10, 3) == [0, 3, 6, 9]
+    assert stride_indices(11, 3) == [0, 3, 6, 9, 10]
+    assert stride_indices(5, 1) == [0, 1, 2, 3, 4]
+    assert stride_indices(1, 4) == [0]
+    assert stride_indices(0, 2) == []
