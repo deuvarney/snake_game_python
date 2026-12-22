@@ -10,6 +10,7 @@ from snake import menu
 from snake.app import App
 from snake.game import Direction, Status
 from snake.settings import Difficulty
+from snake.stats import FrameStats
 from snake.storage import FileStore
 
 INTERVAL = Difficulty.REGULAR.interval_ms
@@ -323,6 +324,13 @@ def test_choosing_settings_opens_the_settings_page_and_escape_comes_back(app):
 BACK_ROW = menu.SETTINGS_ROWS.index(menu.BACK)
 GRAPHICS_ROW = menu.SETTINGS_ROWS.index(menu.OPEN_GRAPHICS)
 QUALITY_ROW = menu.SETTINGS_ROWS.index("quality")
+
+
+def open_page(app, row):
+    """From the title, open Settings and then the sub-page whose row is at this index."""
+    open_settings(app)
+    go_to_row(app, row)
+    app.handle(key(pygame.K_RETURN))
 
 
 def go_to_row(app, index):
@@ -847,9 +855,12 @@ def test_f3_shows_and_hides_the_readout_and_it_is_remembered(tmp_path):
     assert first.view().stats is None
 
 
-def test_the_readout_can_be_turned_on_from_the_graphics_page(app):
+def test_the_readout_can_be_turned_on_from_the_performance_page(app):
     open_graphics(app)
-    go_to_row(app, list(menu.GRAPHICS_ROWS).index("fps"))
+    go_to_row(app, list(menu.GRAPHICS_ROWS).index(menu.OPEN_PERFORMANCE))
+    app.handle(key(pygame.K_RETURN))
+    assert app.page.value == "performance"
+    go_to_row(app, list(menu.PERFORMANCE_ROWS).index("fps"))
     app.handle(key(pygame.K_RIGHT))
     assert app.view().stats is not None
 
@@ -891,7 +902,7 @@ def queued(app):
 
 
 MIDDLE = (300, 300)
-TOUCH_ROW = menu.SETTINGS_ROWS.index("touch")
+TOUCH_PAGE_ROW = menu.SETTINGS_ROWS.index(menu.OPEN_TOUCH)
 
 
 def test_a_real_mouse_is_not_a_touch_but_a_finger_is(app):
@@ -1032,8 +1043,8 @@ def test_tapping_the_menus_still_works_in_every_touch_mode(app):
 
 def test_the_touch_setting_changes_from_the_settings_page_and_is_saved(tmp_path):
     first = settings_app(tmp_path)
-    open_settings(first)
-    go_to_row(first, TOUCH_ROW)
+    open_page(first, TOUCH_PAGE_ROW)
+    assert first.page.value == "touch" and first.panel().heading == "Touch controls"
     first.handle(key(pygame.K_RIGHT))
     assert first.settings.touch == "swipe"
     first.handle(key(pygame.K_RETURN))  # Enter goes round
@@ -1043,7 +1054,9 @@ def test_the_touch_setting_changes_from_the_settings_page_and_is_saved(tmp_path)
 
 def test_it_can_be_changed_by_tapping_its_arrows(app):
     open_settings(app)
-    app.handle(press(arrow_centre(app, TOUCH_ROW, +1)))
+    app.handle(press(row_centre(app, TOUCH_PAGE_ROW)))
+    assert app.page.value == "touch"
+    app.handle(press(arrow_centre(app, 0, +1)))  # the first row: Controls
     assert app.settings.touch == "swipe" and app.touch_seen
 
 
@@ -1067,3 +1080,190 @@ def test_a_desktop_does_not_ask_the_browser(app):
     from snake.app import touch_device
 
     assert not touch_device()
+
+
+# --- the sub-pages ----------------------------------------------------------------------------
+
+
+def test_each_sub_page_goes_back_to_the_row_it_was_opened_from(app):
+    open_settings(app)
+    go_to_row(app, TOUCH_PAGE_ROW)
+    app.handle(key(pygame.K_RETURN))
+    assert app.page.value == "touch"
+    app.handle(key(pygame.K_ESCAPE))
+    assert app.page.value == "settings" and app.panel().selected == TOUCH_PAGE_ROW
+
+    go_to_row(app, GRAPHICS_ROW)
+    app.handle(key(pygame.K_RETURN))
+    performance = list(menu.GRAPHICS_ROWS).index(menu.OPEN_PERFORMANCE)
+    go_to_row(app, performance)
+    app.handle(key(pygame.K_RETURN))
+    assert app.page.value == "performance"
+    app.handle(key(pygame.K_ESCAPE))  # back to graphics, on the Performance row
+    assert app.page.value == "graphics" and app.panel().selected == performance
+    app.handle(key(pygame.K_ESCAPE))  # back to settings, on Customise graphics
+    assert app.page.value == "settings" and app.panel().selected == GRAPHICS_ROW
+    app.handle(key(pygame.K_ESCAPE))
+    assert app.page.value == "game"
+
+
+@pytest.mark.parametrize(("name", "row"), [("touch", TOUCH_PAGE_ROW), ("graphics", GRAPHICS_ROW)])
+def test_the_back_row_leaves_each_sub_page_for_the_settings(app, name, row):
+    open_page(app, row)
+    assert app.page.value == name
+    go_to_row(app, len(menu.PAGE_ROWS[name]) - 1)
+    app.handle(key(pygame.K_RETURN))
+    assert app.page.value == "settings"
+    app.handle(key(pygame.K_ESCAPE))
+    assert app.page.value == "game"
+
+
+def test_the_corner_button_goes_back_one_page_from_performance(app):
+    open_page(app, GRAPHICS_ROW)
+    go_to_row(app, list(menu.GRAPHICS_ROWS).index(menu.OPEN_PERFORMANCE))
+    app.handle(key(pygame.K_RETURN))
+    assert app.page.value == "performance"
+    app.handle(press(pygame.Rect(c.MENU_BUTTON).center))
+    assert app.page.value == "graphics"
+
+
+def test_left_and_right_on_a_row_that_opens_a_page_change_nothing(app):
+    open_settings(app)
+    go_to_row(app, TOUCH_PAGE_ROW)
+    before = app.settings.to_dict()
+    app.handle(key(pygame.K_LEFT))
+    app.handle(key(pygame.K_RIGHT))
+    assert app.settings.to_dict() == before and app.page.value == "settings"
+
+
+def test_every_page_can_be_opened_and_changed_by_tapping(app):
+    open_settings(app)
+    app.handle(press(row_centre(app, TOUCH_PAGE_ROW)))
+    app.handle(press(arrow_centre(app, 1, -1)))  # Button side: left
+    assert app.page.value == "touch" and app.settings.pad_side == "left"
+    app.handle(press(row_centre(app, len(menu.TOUCH_ROWS) - 1)))  # Back
+    assert app.page.value == "settings"
+
+
+# --- each new setting takes effect ---------------------------------------------------------------
+
+
+def change(app, page_row, row_id, step=+1):
+    """Open a sub-page from the title and change one of its rows with an arrow key."""
+    open_page(app, page_row)
+    go_to_row(app, list(menu.PAGE_ROWS[app.page.value]).index(row_id))
+    app.handle(key(pygame.K_RIGHT if step > 0 else pygame.K_LEFT))
+
+
+def test_the_arrows_move_to_the_chosen_side_and_size_at_once(app):
+    change(app, TOUCH_PAGE_ROW, "pad_side", -1)
+    assert app.renderer.pad_side == "left" and app.settings.pad_side == "left"
+    go_to_row(app, 2)
+    app.handle(key(pygame.K_RIGHT))
+    assert app.renderer.pad_size == "large"
+    rects = app.renderer.dpad_rects
+    assert rects[Direction.UP][2] == c.DPAD_SIZES["large"]
+    assert max(x for x, *_ in rects.values()) < c.SCREEN_WIDTH / 2
+
+
+def test_buttons_steer_from_where_they_now_are(started):
+    started.settings.touch = "buttons"
+    started.settings.pad_side = "left"
+    started.settings.pad_size = "large"
+    started._apply_settings()
+    rects = started.renderer.dpad_rects
+    x, y, w, h = rects[Direction.UP]
+    started.handle(press((x + w // 2, y + h // 2)))
+    assert queued(started) == [Direction.UP]
+    started.handle(lift((0, 0)))
+    old = (c.SCREEN_WIDTH - 60, c.SCREEN_HEIGHT - 100)  # where the arrows used to be
+    started.handle(press(old))
+    assert queued(started) == [Direction.UP]  # nothing new
+
+
+def test_swipe_sensitivity_changes_how_far_a_drag_must_go(started):
+    started.settings.touch = "swipe"
+    for feel, turns in (("low", []), ("medium", []), ("high", [Direction.UP])):
+        started.settings.swipe_feel = feel
+        started._apply_settings()
+        started.game.turns.clear()
+        swipe(started, MIDDLE, (300, 282))  # 18 pixels
+        assert queued(started) == turns, feel
+
+
+def test_the_turn_click_setting_reaches_the_audio(app):
+    assert app.audio.turn_click
+    open_settings(app)
+    go_to_row(app, menu.SETTINGS_ROWS.index("turn_sound"))
+    app.handle(key(pygame.K_LEFT))
+    assert not app.settings.turn_sound and not app.audio.turn_click
+
+
+def test_the_saved_settings_are_applied_when_the_game_starts(tmp_path):
+    first = settings_app(tmp_path)
+    for name, step in (("pad_side", -1), ("swipe_feel", +1), ("frame_rate", -1)):
+        first.settings.adjust(name, step)
+    first.settings.pad_size = "small"
+    first._change_setting("turn_sound", -1)
+    second = settings_app(tmp_path)
+    assert (second.renderer.pad_side, second.renderer.pad_size) == ("left", "small")
+    assert second._swipe.distance == c.SWIPE_DISTANCES["high"]
+    assert second._frame_divisor == 2 and not second.audio.turn_click
+
+
+# --- the frame rate ---------------------------------------------------------------------------------
+
+
+def run_frames(app, monkeypatch, frames):
+    """Run the loop for this many frames, each lasting one move; returns the times drawn."""
+    drawn = []
+    real = app.renderer.draw
+    monkeypatch.setattr(
+        app.renderer, "draw", lambda *a, **k: (drawn.append(len(drawn)), real(*a, **k))[1]
+    )
+    quit_event = pygame.event.Event(pygame.QUIT)
+    batches = iter([[key(pygame.K_RETURN)], *[[]] * (frames - 1), [quit_event]])
+    monkeypatch.setattr(pygame.event, "get", lambda *a, **k: next(batches, [quit_event]))
+    app.clock = FakeClock(INTERVAL)
+    asyncio.run(app.run())
+    return drawn
+
+
+@pytest.mark.parametrize(("rate", "every"), [("full", 1), ("half", 2), ("third", 3)])
+def test_the_frame_rate_setting_draws_every_nth_refresh(app, monkeypatch, rate, every):
+    app.settings.frame_rate = rate
+    app._apply_settings()
+    drawn = run_frames(app, monkeypatch, 12)
+    assert len(drawn) == 12 // every  # the first frame is drawn, then every nth
+
+
+def test_skipping_drawing_does_not_change_the_game(monkeypatch):
+    heads = {}
+    for rate in ("full", "third"):
+        app = App(sound=False)
+        app.settings.frame_rate = rate
+        app._apply_settings()
+        run_frames(app, monkeypatch, 3)
+        heads[rate] = (app.game.head, app.game.status)
+    assert heads["full"] == heads["third"]
+
+
+def test_the_readout_reports_the_rate_drawn_not_the_refresh_rate(monkeypatch):
+    rates = {}
+    for rate in ("full", "half"):
+        app = App(sound=False)
+        app.settings.frame_rate = rate
+        app._apply_settings()
+        app.stats = FrameStats(refresh=1)  # report every frame, not every 30th
+        run_frames(app, monkeypatch, 40)
+        rates[rate] = app.stats.fps
+    assert rates["full"] == pytest.approx(1000 / INTERVAL)
+    assert rates["half"] == pytest.approx(rates["full"] / 2, rel=0.1)  # the first frame is short
+
+
+def test_changing_the_frame_rate_applies_at_once(app):
+    open_graphics(app)
+    go_to_row(app, list(menu.GRAPHICS_ROWS).index(menu.OPEN_PERFORMANCE))
+    app.handle(key(pygame.K_RETURN))
+    app.handle(key(pygame.K_LEFT))  # Frame rate: Half
+    assert app.settings.frame_rate == "half" and app._frame_divisor == 2

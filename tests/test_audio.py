@@ -122,3 +122,28 @@ def test_a_missing_audio_device_means_silence_not_a_crash(monkeypatch):
     audio = Audio()
     assert not audio.available
     audio.play("eat")
+
+
+def test_the_turn_click_can_be_turned_off_and_nothing_else_is_affected():
+    plays = []
+
+    class FakeSound:
+        def play(self):
+            plays.append(1)
+
+        def set_volume(self, volume):
+            pass
+
+    audio = Audio()
+    audio.sounds = {"turn": FakeSound(), "eat": FakeSound()}
+    audio._volumes = {"turn": 0.1, "eat": 0.1}
+    audio.play("turn")
+    assert len(plays) == 1
+    audio.apply(Settings(turn_sound=False))
+    audio.play("turn")
+    assert len(plays) == 1  # silent now
+    audio.play("eat")
+    assert len(plays) == 2  # but the others still play
+    audio.apply(Settings(turn_sound=True))
+    audio.play("turn")
+    assert len(plays) == 3

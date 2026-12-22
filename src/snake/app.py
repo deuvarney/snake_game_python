@@ -8,6 +8,7 @@ from pathlib import Path
 import pygame
 
 from snake import constants as c
+from snake import graphics as gfx
 from snake import menu, touch
 from snake.audio import Audio
 from snake.game import Direction, Game, Grid, Status
@@ -33,7 +34,9 @@ SELECT_KEYS = (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE)
 class Page(Enum):
     GAME = "game"  # the board, with the title, pause or game-over panel when not playing
     SETTINGS = "settings"
-    GRAPHICS = "graphics"  # opened from the settings page; back goes to the settings page
+    TOUCH = "touch"  # these three are opened from the settings page (performance, from
+    GRAPHICS = "graphics"  # graphics); Back goes to the page they were opened from
+    PERFORMANCE = "performance"
 
 
 class App:
@@ -52,22 +55,22 @@ class App:
         self.store = store
         self.settings: Settings = load_settings(store)
         self.audio = Audio(enabled=sound)
-        self.audio.apply(self.settings)
-        self.renderer.graphics = self.settings.graphics
         self.touch_seen = touch_device()  # a touch has happened, or the browser says it is a phone
         self._swipe = SwipeTracker()
+        self._frame_divisor = 1  # draw every this many refreshes (the frame-rate setting)
         self._pad_pressed: Direction | None = None  # the on-screen arrow a finger is on
         self.stats = FrameStats()  # for the readout under the board (Settings > Graphics, or F3)
 
         self.page = Page.GAME
         self.selected = 0  # the highlighted row of whichever menu is showing
         self._game_selected = 0  # where to come back to when leaving the settings page
-        self._settings_selected = 0  # and to the settings page from the graphics page
+        self._return_selected: list[int] = []  # and to each page a sub-page was opened from
         self._menu_status = self.game.status
         self.interval_ms = self.settings.difficulty.interval_ms  # for the game in progress
         self.elapsed_ms = 0  # time since the last move
         self.mouse: tuple[int, int] | None = None  # where the pointer last was
         self.countdown_ms: float | None = None  # time left of the get-ready count after a pause
+        self._apply_settings()
 
     # --- the loop ------------------------------------------------------------------------
 
@@ -75,6 +78,8 @@ class App:
         """The main loop. It is async so that in a browser each frame can hand control back.
         on_first_frame, if given, is called once the first frame has been drawn."""
         dt = 0
+        frame = 0  # refreshes so far, for drawing only every 2nd or 3rd
+        waited_ms = 0.0  # time since the last frame that was drawn
         while True:
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
@@ -82,14 +87,20 @@ class App:
                 self.handle(event)
 
             self.update(dt)
-            started = time.perf_counter()
-            self.renderer.draw(self.game, self.progress, pygame.time.get_ticks(), self.view())
-            drawn_ms = (time.perf_counter() - started) * 1000
-            if on_first_frame is not None:
-                on_first_frame()
-                on_first_frame = None
+            drawing = frame % self._frame_divisor == 0
+            if drawing:
+                started = time.perf_counter()
+                self.renderer.draw(self.game, self.progress, pygame.time.get_ticks(), self.view())
+                drawn_ms = (time.perf_counter() - started) * 1000
+                if on_first_frame is not None:
+                    on_first_frame()
+                    on_first_frame = None
             period = self.clock.tick(c.FPS)
-            self.stats.add(period, drawn_ms)
+            frame += 1
+            waited_ms += period
+            if drawing:
+                self.stats.add(waited_ms, drawn_ms)
+                waited_ms = 0.0
             # After a long stall (a dragged window, say) move at most once, not in a burst.
             dt = min(period, self.interval_ms)
             await asyncio.sleep(0)
@@ -129,11 +140,9 @@ class App:
         if self.counting_down:
             return None
         self._sync_menu()
-        if self.page is Page.GRAPHICS:
-            return menu.graphics_panel(self.settings, self.selected)
-        if self.page is Page.SETTINGS:
+        if self.page is not Page.GAME:
             in_game = self.game.status in (Status.PAUSED, Status.PLAYING)
-            return menu.settings_panel(self.settings, self.selected, in_game)
+            return menu.page_panel(self.page.value, self.settings, self.selected, in_game)
         return menu.game_panel(self.game.status, self.selected, self.game.score, self.touch_mode)
 
     def view(self) -> View:
@@ -241,6 +250,10 @@ class App:
             and not self.counting_down
         )
 
+    def _dpad_hit(self, pos: tuple[int, int]) -> Direction | None:
+        size = c.DPAD_SIZES[self.settings.pad_size]
+        return dpad_hit(pos, c.SCREEN_SIZE, self.settings.pad_side, size)
+
     def _touch_press(self, pos: tuple[int, int]) -> bool:
         """A press while playing starts a swipe, or presses an arrow. True if it was used."""
         if self._over_button(pos):
@@ -249,7 +262,7 @@ class App:
             self._swipe.press(pos)
             return True
         if self._steering_by_touch("buttons"):
-            direction = dpad_hit(pos, c.SCREEN_SIZE)
+            direction = self._dpad_hit(pos)
             if direction is not None:
                 self._pad_pressed = direction
                 self.game.steer(direction)
@@ -264,7 +277,7 @@ class App:
                 self.game.steer(direction)
             return True
         if self._pad_pressed is not None:
-            direction = dpad_hit(pos, c.SCREEN_SIZE)
+            direction = self._dpad_hit(pos)
             if direction is not None and direction is not self._pad_pressed:
                 self._pad_pressed = direction
                 self.game.steer(direction)
@@ -310,8 +323,8 @@ class App:
             name = self._page_rows()[index]
             if name == menu.BACK:
                 self._leave_settings()
-            elif name == menu.OPEN_GRAPHICS:
-                self._open_graphics()
+            elif name in menu.OPENS:
+                self._open_page(menu.OPENS[name])
             else:
                 self._change_setting(name, arrow or +1, wrap=not arrow)
         else:
@@ -361,13 +374,13 @@ class App:
             self.selected = 0
 
     def _page_rows(self) -> tuple[str, ...]:
-        """The ids of the rows of the settings page or the graphics page, whichever is open."""
-        return menu.GRAPHICS_ROWS if self.page is Page.GRAPHICS else menu.SETTINGS_ROWS
+        """The ids of the rows of whichever settings page is open."""
+        return menu.PAGE_ROWS[self.page.value]
 
     def _settings_key(self, key: int) -> None:
         rows = self._page_rows()
         current = rows[self.selected]
-        not_a_choice = (menu.BACK, menu.OPEN_GRAPHICS)
+        not_a_choice = (menu.BACK, *menu.OPENS)  # rows that go somewhere rather than change
         if key in (pygame.K_UP, pygame.K_DOWN):
             self.selected = menu.move_selection(
                 self.selected, -1 if key == pygame.K_UP else +1, len(rows)
@@ -377,34 +390,46 @@ class App:
         elif key in SELECT_KEYS:
             if current == menu.BACK:
                 self._leave_settings()
-            elif current == menu.OPEN_GRAPHICS:
-                self._open_graphics()
+            elif current in menu.OPENS:
+                self._open_page(menu.OPENS[current])
             else:
                 self._change_setting(current, +1, wrap=True)  # Enter goes round the choices
         elif key in (pygame.K_ESCAPE, pygame.K_BACKSPACE):
             self._leave_settings()
 
-    def _open_graphics(self) -> None:
-        self._settings_selected = self.selected
-        self.page = Page.GRAPHICS
+    def _open_page(self, name: str) -> None:
+        """Open a sub-page of the settings, remembering the row to come back to."""
+        self._return_selected.append(self.selected)
+        self.page = Page(name)
         self.selected = 0
 
     def _leave_settings(self) -> None:
-        """Back one page: from the graphics page to the settings, from the settings to the game."""
-        if self.page is Page.GRAPHICS:
-            self.page = Page.SETTINGS
-            self.selected = self._settings_selected
+        """Back one page: from a sub-page to the one it was opened from, from the settings page
+        to the game."""
+        parent = menu.PARENT.get(self.page.value)
+        if parent is not None:
+            self.page = Page(parent)
+            self.selected = self._return_selected.pop() if self._return_selected else 0
             return
         self.page = Page.GAME
         self.selected = self._game_selected
+
+    def _apply_settings(self) -> None:
+        """Hand the settings to whatever draws, plays and listens by them."""
+        settings = self.settings
+        self.audio.apply(settings)
+        self.renderer.graphics = settings.graphics
+        self.renderer.pad_side = settings.pad_side
+        self.renderer.pad_size = settings.pad_size
+        self._swipe.distance = c.SWIPE_DISTANCES[settings.swipe_feel]
+        self._frame_divisor = gfx.FRAME_DIVISOR[settings.frame_rate]
 
     def _change_setting(self, name: str, step: int, wrap: bool = False) -> None:
         before = self.settings.to_dict()
         self.settings.adjust(name, step, wrap)
         if self.settings.to_dict() == before:
             return
-        self.audio.apply(self.settings)
-        self.renderer.graphics = self.settings.graphics
+        self._apply_settings()
         if name == "volume":
             self.audio.play("eat")  # so the new loudness can be heard
         try:

@@ -37,11 +37,11 @@ Open **Settings** from the title, the pause menu or the game-over panel. Left an
 | Hard       | 180 ms         | 5.6            |
 | Expert     | 125 ms         | 8.0            |
 
-A new difficulty applies from the next game, so changing it from the pause menu never speeds up the snake you are steering. **Sound** and **Volume** (steps of 10) apply at once.
+A new difficulty applies from the next game, so changing it from the pause menu never speeds up the snake you are steering. **Sound** and **Volume** (steps of 10) apply at once; **Turn click** switches off the small click that sounds on each turn.
 
-**Touch controls** chooses how to steer by touch: *Auto* (swipe once a touch screen is detected), *Swipe*, *Buttons* (arrows on the screen) or *Off*.
+**Touch controls** opens a page: *Controls* chooses how to steer by touch (*Auto*: swipe once a touch screen is detected; *Swipe*; *Buttons*, arrows on the screen; or *Off*), *Button side* puts the arrows at the left or the right, *Button size* is Small, Medium or Large, and *Swipe sensitivity* is how far a finger must move to turn (Low, Medium, High).
 
-**Graphics** is *Low*, *Medium* or *High*, and **Customise graphics** sets smooth edges, body shading, shadow, effects and the face one by one (the page then says *Custom*). Lower settings draw less, which helps a slow device or a high-refresh display; *Show frame rate* is on that page too.
+**Graphics** is *Low*, *Medium* or *High*, and **Customise graphics** sets smooth edges, body shading, shadow, effects and the face one by one (the page then says *Custom*). Lower settings draw less, which helps a slow device or a high-refresh display. **Performance**, a page inside Graphics, has *Frame rate* (*Full* draws on every screen refresh; *Half* or *Third* on every 2nd or 3rd, which keeps the pace even on a 120 Hz or faster screen the game cannot keep up with), *Body smoothness* (how finely the curve of the body is drawn: Fine, Normal or Coarse) and *Show frame rate*.
 
 ## Rules
 

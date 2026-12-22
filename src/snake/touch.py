@@ -13,6 +13,9 @@ Rect = tuple[int, int, int, int]
 # What the setting can be. "auto" means swipes once a touch screen has been seen.
 MODES = ("auto", "swipe", "buttons", "off")
 LABELS = {"auto": "Auto", "swipe": "Swipe", "buttons": "Buttons", "off": "Off"}
+PAD_SIDES = ("left", "right")  # which bottom corner the arrows sit in
+PAD_SIZES = tuple(c.DPAD_SIZES)  # small, medium, large
+SWIPE_FEELS = ("low", "medium", "high")  # how sensitive a swipe is: high turns after a short drag
 
 
 def resolve(choice: str, touch_seen: bool) -> str:
@@ -77,16 +80,21 @@ class SwipeTracker:
 # --- the on-screen d-pad ------------------------------------------------------------------------
 
 
-def dpad_centre(screen_size: tuple[int, int]) -> Point:
-    """The middle of the d-pad, in the bottom right corner of the window."""
-    half = (3 * c.DPAD_BUTTON + 2 * c.DPAD_GAP) / 2
-    return (screen_size[0] - c.DPAD_MARGIN - half, screen_size[1] - c.DPAD_MARGIN - half)
+def dpad_centre(
+    screen_size: tuple[int, int], side: str = "right", size: int = c.DPAD_BUTTON
+) -> Point:
+    """The middle of the d-pad, in the bottom corner on the chosen side of the window."""
+    half = (3 * size + 2 * c.DPAD_GAP) / 2
+    x = c.DPAD_MARGIN + half if side == "left" else screen_size[0] - c.DPAD_MARGIN - half
+    return (x, screen_size[1] - c.DPAD_MARGIN - half)
 
 
-def dpad_buttons(screen_size: tuple[int, int]) -> dict[Direction, Rect]:
+def dpad_buttons(
+    screen_size: tuple[int, int], side: str = "right", size: int = c.DPAD_BUTTON
+) -> dict[Direction, Rect]:
     """Where each arrow is drawn: up, left, right and down round an empty middle."""
-    cx, cy = dpad_centre(screen_size)
-    size, step = c.DPAD_BUTTON, c.DPAD_BUTTON + c.DPAD_GAP
+    cx, cy = dpad_centre(screen_size, side, size)
+    step = size + c.DPAD_GAP
     left, top = round(cx - size / 2), round(cy - size / 2)
     return {
         Direction.UP: (left, top - step, size, size),
@@ -96,14 +104,16 @@ def dpad_buttons(screen_size: tuple[int, int]) -> dict[Direction, Rect]:
     }
 
 
-def dpad_hit(pos: Point, screen_size: tuple[int, int]) -> Direction | None:
+def dpad_hit(
+    pos: Point, screen_size: tuple[int, int], side: str = "right", size: int = c.DPAD_BUTTON
+) -> Direction | None:
     """Which arrow a finger at pos is on. Generous: anywhere in the square the d-pad sits in,
     outside the middle, counts as the nearest arrow's way, so a thumb can slide between them
     and the gaps and corners are not dead."""
-    cx, cy = dpad_centre(screen_size)
+    cx, cy = dpad_centre(screen_size, side, size)
     dx, dy = pos[0] - cx, pos[1] - cy
-    reach = 1.5 * c.DPAD_BUTTON + c.DPAD_GAP + c.DPAD_MARGIN / 2
-    if max(abs(dx), abs(dy)) > reach or max(abs(dx), abs(dy)) < c.DPAD_BUTTON / 2:
+    reach = 1.5 * size + c.DPAD_GAP + c.DPAD_MARGIN / 2
+    if max(abs(dx), abs(dy)) > reach or max(abs(dx), abs(dy)) < size / 2:
         return None
     if abs(dx) >= abs(dy):
         return Direction.RIGHT if dx > 0 else Direction.LEFT

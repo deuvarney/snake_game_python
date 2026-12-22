@@ -114,13 +114,76 @@ def game_panel(
     return Panel("Fake Snake", rows, selected, hints=(MOVE, SELECT, PAUSE_HINT, SOUND_HINT))
 
 
-SETTINGS_ROWS = ("difficulty", "sound", "volume", "touch", "quality", OPEN_GRAPHICS, BACK)
+# --- the settings pages -------------------------------------------------------------------------
+#
+# The settings page opens sub-pages (touch controls, graphics, and performance inside graphics).
+# A page is a list of row ids; a row that opens a page is in OPENS. Rows that adjust a setting
+# are named as Settings.adjust names them. A page holds at most MAX_ROWS rows, or the panel
+# would not fit on the board (a test checks).
+
+SETTINGS = "settings"
+TOUCH = "touch"
+GRAPHICS = "graphics"
+PERFORMANCE = "performance"
+OPEN_TOUCH = "open_touch"
+OPEN_PERFORMANCE = "open_performance"
+MAX_ROWS = 8
+
+SETTINGS_ROWS = (
+    "difficulty",
+    "sound",
+    "volume",
+    "turn_sound",
+    OPEN_TOUCH,
+    "quality",
+    OPEN_GRAPHICS,
+    BACK,
+)
+TOUCH_ROWS = ("touch", "pad_side", "pad_size", "swipe_feel", BACK)
 GRAPHICS_ROWS = (
-    *(GRAPHICS_PREFIX + option for option in gfx.OPTIONS),
+    *(GRAPHICS_PREFIX + option for option in gfx.LOOKS_OPTIONS),
+    OPEN_PERFORMANCE,
+    BACK,
+)
+PERFORMANCE_ROWS = (
+    "frame_rate",
+    *(GRAPHICS_PREFIX + option for option in gfx.PERFORMANCE_OPTIONS),
     "fps",
     BACK,
 )
-SETTINGS_WIDTH = 520  # wide enough for the longest note, so the page never changes size
+PAGE_ROWS = {
+    SETTINGS: SETTINGS_ROWS,
+    TOUCH: TOUCH_ROWS,
+    GRAPHICS: GRAPHICS_ROWS,
+    PERFORMANCE: PERFORMANCE_ROWS,
+}
+OPENS = {OPEN_TOUCH: TOUCH, OPEN_GRAPHICS: GRAPHICS, OPEN_PERFORMANCE: PERFORMANCE}
+PARENT = {TOUCH: SETTINGS, GRAPHICS: SETTINGS, PERFORMANCE: GRAPHICS}  # where Back goes
+
+SETTINGS_WIDTH = 520  # wide enough for the longest note, so the pages never change size
+
+
+def _switch(row_id: str, label: str, on: bool) -> Row:
+    return Row(row_id, label, "On" if on else "Off", can_decrease=on, can_increase=not on)
+
+
+def _choice(row_id: str, label: str, choices: tuple[str, ...], current: str, names=None) -> Row:
+    """A row for a setting that is one of an ordered list of choices."""
+    index = choices.index(current)
+    shown = (names or {}).get(current, current.capitalize())
+    return Row(row_id, label, shown, can_decrease=index > 0, can_increase=index < len(choices) - 1)
+
+
+def _page(heading: str, rows: list[Row], selected: int, note: str | None) -> Panel:
+    return Panel(
+        heading,
+        tuple(rows),
+        selected,
+        note=note,
+        hints=(MOVE, CHANGE, GO_BACK),
+        anchor="centre",
+        min_width=SETTINGS_WIDTH,
+    )
 
 
 def settings_panel(settings: Settings, selected: int = 0, in_game: bool = False) -> Panel:
@@ -128,7 +191,7 @@ def settings_panel(settings: Settings, selected: int = 0, in_game: bool = False)
     options = list(Difficulty)
     index = options.index(settings.difficulty)
     preset = settings.graphics.preset
-    rows = (
+    rows = [
         Row(
             "difficulty",
             "Difficulty",
@@ -136,13 +199,7 @@ def settings_panel(settings: Settings, selected: int = 0, in_game: bool = False)
             can_decrease=index > 0,
             can_increase=index < len(options) - 1,
         ),
-        Row(
-            "sound",
-            "Sound",
-            "On" if settings.sound else "Off",
-            can_decrease=settings.sound,
-            can_increase=not settings.sound,
-        ),
+        _switch("sound", "Sound", settings.sound),
         Row(
             "volume",
             "Volume",
@@ -150,13 +207,8 @@ def settings_panel(settings: Settings, selected: int = 0, in_game: bool = False)
             can_decrease=settings.volume > 0,
             can_increase=settings.volume < 100,
         ),
-        Row(
-            "touch",
-            "Touch controls",
-            touch.LABELS[settings.touch],
-            can_decrease=settings.touch != touch.MODES[0],
-            can_increase=settings.touch != touch.MODES[-1],
-        ),
+        _switch("turn_sound", "Turn click", settings.turn_sound),
+        Row(OPEN_TOUCH, "Touch controls"),
         Row(
             "quality",
             "Graphics",
@@ -166,54 +218,77 @@ def settings_panel(settings: Settings, selected: int = 0, in_game: bool = False)
         ),
         Row(OPEN_GRAPHICS, "Customise graphics"),
         Row(BACK, "Back"),
-    )
+    ]
     speed = (
         f"{settings.difficulty.label}: {settings.difficulty.moves_per_second:.1f} moves a second."
     )
-    note = speed + (" Applies to the next game." if in_game else "")
-    return Panel(
-        "Settings",
-        rows,
-        selected,
-        note=note,
-        hints=(MOVE, CHANGE, GO_BACK),
-        anchor="centre",
-        min_width=SETTINGS_WIDTH,
+    return _page(
+        "Settings", rows, selected, speed + (" Applies to the next game." if in_game else "")
     )
+
+
+TOUCH_NOTE = "Auto swipes once a touch screen is detected."
+
+
+def touch_panel(settings: Settings, selected: int = 0) -> Panel:
+    """Touch controls: how to steer, and where the arrows go and how big they are."""
+    rows = [
+        _choice("touch", "Controls", touch.MODES, settings.touch, touch.LABELS),
+        _choice("pad_side", "Button side", touch.PAD_SIDES, settings.pad_side),
+        _choice("pad_size", "Button size", touch.PAD_SIZES, settings.pad_size),
+        _choice("swipe_feel", "Swipe sensitivity", touch.SWIPE_FEELS, settings.swipe_feel),
+        Row(BACK, "Back"),
+    ]
+    return _page("Touch controls", rows, selected, TOUCH_NOTE)
 
 
 GRAPHICS_NOTE = "Lower these if the game stutters. They apply at once."
 
 
-def graphics_panel(settings: Settings, selected: int = 0) -> Panel:
-    """The page where each graphics option is chosen on its own, and the frame-rate readout."""
+def _graphics_row(settings: Settings, option: str) -> Row:
     graphics = settings.graphics
+    return Row(
+        GRAPHICS_PREFIX + option,
+        gfx.OPTIONS[option][0],
+        gfx.label(getattr(graphics, option)),
+        can_decrease=graphics.can_decrease(option),
+        can_increase=graphics.can_increase(option),
+    )
+
+
+def graphics_panel(settings: Settings, selected: int = 0) -> Panel:
+    """The page where each way the picture is drawn is chosen on its own."""
+    rows = [_graphics_row(settings, option) for option in gfx.LOOKS_OPTIONS]
+    rows += [Row(OPEN_PERFORMANCE, "Performance"), Row(BACK, "Back")]
+    return _page("Graphics", rows, selected, GRAPHICS_NOTE)
+
+
+PERFORMANCE_NOTE = "Half draws every 2nd refresh, Third every 3rd."
+
+
+def performance_panel(settings: Settings, selected: int = 0) -> Panel:
+    """How often to draw, how finely to draw the body, and the frame-rate readout."""
     rows = [
-        Row(
-            GRAPHICS_PREFIX + option,
-            name,
-            gfx.label(getattr(graphics, option)),
-            can_decrease=graphics.can_decrease(option),
-            can_increase=graphics.can_increase(option),
-        )
-        for option, (name, _) in gfx.OPTIONS.items()
+        _choice(
+            "frame_rate",
+            "Frame rate",
+            gfx.FRAME_RATES,
+            settings.frame_rate,
+            gfx.FRAME_RATE_LABELS,
+        ),
+        *(_graphics_row(settings, option) for option in gfx.PERFORMANCE_OPTIONS),
+        _switch("fps", "Show frame rate", settings.show_fps),
+        Row(BACK, "Back"),
     ]
-    rows.append(
-        Row(
-            "fps",
-            "Show frame rate",
-            "On" if settings.show_fps else "Off",
-            can_decrease=settings.show_fps,
-            can_increase=not settings.show_fps,
-        )
-    )
-    rows.append(Row(BACK, "Back"))
-    return Panel(
-        "Graphics",
-        tuple(rows),
-        selected,
-        note=GRAPHICS_NOTE,
-        hints=(MOVE, CHANGE, GO_BACK),
-        anchor="centre",
-        min_width=SETTINGS_WIDTH,
-    )
+    return _page("Performance", rows, selected, PERFORMANCE_NOTE)
+
+
+def page_panel(page: str, settings: Settings, selected: int = 0, in_game: bool = False) -> Panel:
+    """The panel for a settings page, by name."""
+    if page == TOUCH:
+        return touch_panel(settings, selected)
+    if page == GRAPHICS:
+        return graphics_panel(settings, selected)
+    if page == PERFORMANCE:
+        return performance_panel(settings, selected)
+    return settings_panel(settings, selected, in_game)

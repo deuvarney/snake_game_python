@@ -161,3 +161,53 @@ def test_a_touch_screen_laptop_driven_by_a_mouse_is_not_taken_for_touch():
 def test_a_window_that_cannot_be_asked_means_no():
     assert not touch.coarse_pointer(object())
     assert not touch.coarse_pointer(None)
+
+
+# --- side, size and sensitivity ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("size", c.DPAD_SIZES.values())
+def test_the_arrows_fit_in_either_corner_at_every_size(size):
+    for side in touch.PAD_SIDES:
+        buttons = dpad_buttons(SCREEN, side, size)
+        for x, y, w, h in buttons.values():
+            assert w == h == size
+            assert x >= 0 and y >= 0 and x + w <= SCREEN[0] and y + h <= SCREEN[1]
+        mid = SCREEN[0] / 2
+        xs = [x for x, *_ in buttons.values()]
+        assert (max(xs) + size < mid) if side == "left" else (min(xs) > mid)
+        up, left = buttons[Direction.UP], buttons[Direction.LEFT]
+        assert up[1] > c.MENU_BUTTON[1] + c.MENU_BUTTON[3]  # clear of the corner button
+        assert left[0] >= c.DPAD_MARGIN - 1
+
+
+@pytest.mark.parametrize("side", touch.PAD_SIDES)
+@pytest.mark.parametrize("size", c.DPAD_SIZES.values())
+def test_a_press_on_each_arrow_hits_it_on_either_side_at_every_size(side, size):
+    for direction, rect in dpad_buttons(SCREEN, side, size).items():
+        assert dpad_hit(centre_of(rect), SCREEN, side, size) is direction
+    assert dpad_hit(touch.dpad_centre(SCREEN, side, size), SCREEN, side, size) is None
+
+
+def test_the_arrows_on_one_side_are_not_hit_from_the_other():
+    right = dpad_buttons(SCREEN, "right")[Direction.UP]
+    assert dpad_hit(centre_of(right), SCREEN, "left") is None
+
+
+def test_the_sizes_run_small_to_large_and_the_sensitivities_low_to_high():
+    sizes = [c.DPAD_SIZES[name] for name in touch.PAD_SIZES]
+    assert touch.PAD_SIZES == ("small", "medium", "large") and sizes == sorted(sizes)
+    assert c.DPAD_SIZES["medium"] == c.DPAD_BUTTON  # what it has always been
+    distances = [c.SWIPE_DISTANCES[name] for name in touch.SWIPE_FEELS]
+    assert distances == sorted(distances, reverse=True)  # higher sensitivity, shorter drag
+    assert c.SWIPE_DISTANCES["medium"] == c.SWIPE_DISTANCE
+
+
+def test_a_more_sensitive_swipe_turns_after_a_shorter_drag():
+    drag = (100, 100), (100 + 18, 100)
+    results = {}
+    for feel in touch.SWIPE_FEELS:
+        tracker = SwipeTracker(distance=c.SWIPE_DISTANCES[feel])
+        tracker.press(drag[0])
+        results[feel] = tracker.move(drag[1])
+    assert results == {"low": None, "medium": None, "high": Direction.RIGHT}

@@ -75,8 +75,9 @@ class Renderer:
         self.board = make_board(rects)
         self.apple = make_apple(c.FOOD_RADIUS)
         self.apple_shadow = make_blob_shadow(c.FOOD_RADIUS)
-        self.dpad = make_dpad_buttons()
-        self.dpad_rects = dpad_buttons(c.SCREEN_SIZE)  # also what a press is tested against
+        self.pad_side = "right"  # where the on-screen arrows are, and how big; the app sets these
+        self.pad_size = "medium"
+        self._dpad_sprites: dict[int, dict] = {}  # made once for each size that is used
         self.fonts = Fonts()
         self.board_rect = pygame.Rect(*c.BOARD_ORIGIN, c.BOARD_WIDTH, c.BOARD_HEIGHT)
 
@@ -240,12 +241,21 @@ class Renderer:
         if view.button:
             draw_menu_button(self.screen, view.button, view.button_hot)
 
+    @property
+    def dpad_rects(self) -> dict:
+        """Where each arrow is on the window now (see touch.dpad_buttons)."""
+        return dpad_buttons(c.SCREEN_SIZE, self.pad_side, c.DPAD_SIZES[self.pad_size])
+
     def _draw_dpad(self, view: View) -> None:
         """The on-screen arrows, over the board, when steering by buttons."""
         if not view.dpad:
             return
+        size = c.DPAD_SIZES[self.pad_size]
+        if size not in self._dpad_sprites:
+            self._dpad_sprites[size] = make_dpad_buttons(size)
+        sprites = self._dpad_sprites[size]
         for direction, (x, y, _, _) in self.dpad_rects.items():
-            at_rest, pressed = self.dpad[direction]
+            at_rest, pressed = sprites[direction]
             self.screen.blit(pressed if direction is view.dpad_pressed else at_rest, (x, y))
 
     def _draw_stats(self, view: View) -> None:
@@ -284,6 +294,12 @@ class Renderer:
             self._blit_sprite(self.apple, (cx, cy - lift), grow)
 
     @staticmethod
+    def _stride(stride: int, spacing: float) -> int:
+        """A stride (every Nth circle) counted for the standard spacing, as it is at this spacing:
+        the same distance between the circles used."""
+        return max(1, round(stride * c.PATH_SPACING / spacing))
+
+    @staticmethod
     def _discs(points, radius, widths, scale, origin):
         """The discs a body is drawn from, as (x, y, radius) on the supersampled layer.
 
@@ -310,12 +326,12 @@ class Renderer:
             for x, y, r in chosen[stride]:
                 circle(layer, colour, (x + kx * r, y + ky * r), r * fraction)
 
-    def _draw_shadow(self, layer, discs, scale) -> None:
+    def _draw_shadow(self, layer, discs, scale, stride) -> None:
         """The soft shadow: three passes, widest and faintest first. Each disc replaces what is
         under it rather than adding, so overlaps do not darken."""
         sx, sy = c.SHADOW_OFFSET[0] * scale, c.SHADOW_OFFSET[1] * scale
         circle = pygame.draw.circle
-        soft = [discs[i] for i in reversed(stride_indices(len(discs), c.SHADOW_STRIDE))]
+        soft = [discs[i] for i in reversed(stride_indices(len(discs), stride))]
         for grow, alpha in c.SHADOW_PASSES[self.graphics.shadow]:
             colour, extra = (0, 30, 30, alpha), grow * scale
             for x, y, r in soft:
@@ -364,7 +380,10 @@ class Renderer:
                     life_ms=(250, 450),
                     size=(2.5, 5.0),
                 )
-        cells = resample(path, c.PATH_SPACING)
+        # Wider spacing draws fewer circles. The strides below are counted in circles, so they
+        # shrink as the spacing grows to keep the same distance between the ones they use.
+        spacing = c.SMOOTHNESS_SPACING[self.graphics.smoothness]
+        cells = resample(path, spacing)
         body = self._pixels_many(cells)
         scale = self._scale = c.SUPERSAMPLE if self.graphics.smooth else 1
 
@@ -390,12 +409,14 @@ class Renderer:
         widths = bulge_scales(distances, meals, distances[-1], c.BULGE_SIZE, c.BULGE_WIDTH)
 
         discs = self._discs(body, c.BODY_RADIUS, widths, scale, origin)
-        self._draw_shadow(layer, discs, scale)
+        shadow_stride = self._stride(c.SHADOW_STRIDE, spacing)
+        self._draw_shadow(layer, discs, scale, shadow_stride)
         if self.graphics.body == "simple":
             layers = [c.BODY_LAYERS[i] for i in c.SIMPLE_BODY_LAYERS]
             strides = [c.BODY_STRIDES[i] for i in c.SIMPLE_BODY_LAYERS]
         else:
             layers, strides = c.BODY_LAYERS, c.BODY_STRIDES
+        strides = [self._stride(stride, spacing) for stride in strides]
         self._draw_tube(layer, discs, layers, strides)
         self._draw_marks(layer, path, origin)
 

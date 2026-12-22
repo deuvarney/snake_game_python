@@ -230,3 +230,85 @@ def test_a_damaged_touch_choice_is_ignored():
     for bad in ("tap", 3, None, ["swipe"]):
         store.write(json.dumps({"touch": bad}))
         assert load_settings(store).touch == "auto"
+
+
+# --- the other options: turn click, frame rate, arrows and swipes ----------------------------------
+
+
+def test_the_new_settings_start_where_the_game_has_always_been():
+    s = Settings()
+    assert s.turn_sound and s.frame_rate == "full"
+    assert (s.pad_side, s.pad_size, s.swipe_feel) == ("right", "medium", "medium")
+
+
+def test_the_turn_click_works_like_sound():
+    s = Settings()
+    s.adjust("turn_sound", -1)
+    assert not s.turn_sound
+    s.adjust("turn_sound", +1)
+    assert s.turn_sound
+    s.adjust("turn_sound", 0, wrap=True)
+    assert not s.turn_sound
+
+
+@pytest.mark.parametrize(
+    ("name", "first", "last", "start"),
+    [
+        ("frame_rate", "third", "full", "full"),
+        ("pad_side", "left", "right", "right"),
+        ("pad_size", "small", "large", "medium"),
+        ("swipe_feel", "low", "high", "medium"),
+    ],
+)
+def test_each_choice_stops_at_its_ends_unless_wrapping(name, first, last, start):
+    s = Settings()
+    assert getattr(s, name) == start
+    for _ in range(5):
+        s.adjust(name, +1)
+    assert getattr(s, name) == last
+    for _ in range(5):
+        s.adjust(name, -1)
+    assert getattr(s, name) == first
+    s.adjust(name, -1, wrap=True)
+    assert getattr(s, name) == last
+    s.adjust(name, +1, wrap=True)
+    assert getattr(s, name) == first
+
+
+def test_the_new_settings_survive_a_save_and_load():
+    store = MemoryStore()
+    mine = Settings(
+        turn_sound=False,
+        frame_rate="half",
+        pad_side="left",
+        pad_size="large",
+        swipe_feel="high",
+        graphics=Graphics(smoothness="coarse"),
+    )
+    save_settings(mine, store)
+    assert load_settings(store) == mine
+
+
+def test_files_from_before_these_settings_still_load():
+    store = MemoryStore()
+    store.write(json.dumps({"difficulty": "easy", "touch": "swipe", "graphics": {"shadow": "off"}}))
+    loaded = load_settings(store)
+    assert loaded.touch == "swipe" and loaded.graphics.shadow == "off"
+    assert loaded.graphics.smoothness == "fine" and loaded.frame_rate == "full"
+    assert loaded.turn_sound and loaded.pad_side == "right"
+
+
+def test_damaged_values_for_the_new_settings_are_ignored():
+    store = MemoryStore()
+    store.write(
+        json.dumps(
+            {
+                "turn_sound": "no",
+                "frame_rate": "fast",
+                "pad_side": 1,
+                "pad_size": None,
+                "swipe_feel": [],
+            }
+        )
+    )
+    assert load_settings(store) == Settings()

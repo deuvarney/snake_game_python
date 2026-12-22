@@ -3,7 +3,12 @@ from snake.menu import (
     BACK,
     GRAPHICS_ROWS,
     MAIN_MENU,
+    MAX_ROWS,
     OPEN_SETTINGS,
+    OPENS,
+    PAGE_ROWS,
+    PARENT,
+    PERFORMANCE_ROWS,
     PLAY,
     RESUME,
     SETTINGS_ROWS,
@@ -83,7 +88,8 @@ def test_the_settings_rows_show_the_current_values():
         "difficulty": "Hard",
         "sound": "Off",
         "volume": "30%",
-        "touch": "Auto",
+        "turn_sound": "On",
+        "open_touch": None,
         "quality": "High",
         "graphics": None,
         BACK: None,
@@ -146,7 +152,7 @@ def test_the_settings_page_shows_the_graphics_preset_and_a_way_to_customise():
     assert (custom.can_decrease, custom.can_increase) == (True, False)
 
 
-def test_the_graphics_page_has_a_row_for_each_option_the_readout_and_back():
+def test_the_graphics_page_has_the_looks_options_performance_and_back():
     from snake.menu import graphics_panel
 
     panel = graphics_panel(Settings())
@@ -157,55 +163,76 @@ def test_the_graphics_page_has_a_row_for_each_option_the_readout_and_back():
         "Shadow",
         "Effects",
         "Face",
-        "Show frame rate",
+        "Performance",
         "Back",
     ]
     assert panel.heading == "Graphics"
+
+
+def test_the_performance_page_has_the_frame_rate_smoothness_and_the_readout():
+    from snake.menu import PERFORMANCE_ROWS, performance_panel
+
+    panel = performance_panel(Settings(frame_rate="half", show_fps=True))
+    assert [r.id for r in panel.rows] == list(PERFORMANCE_ROWS)
+    assert [r.label for r in panel.rows] == [
+        "Frame rate",
+        "Body smoothness",
+        "Show frame rate",
+        "Back",
+    ]
+    values = {r.id: r.value for r in panel.rows}
+    assert values["frame_rate"] == "Half" and values["gfx_smoothness"] == "Fine"
+    assert values["fps"] == "On"
+    rows = {r.id: r for r in panel.rows}
+    assert (rows["frame_rate"].can_decrease, rows["frame_rate"].can_increase) == (True, True)
+
+
+def test_every_option_is_on_exactly_one_page():
+    from snake import graphics as gfx
+    from snake.settings import GRAPHICS_PREFIX
+
+    shown = [row for row in (*GRAPHICS_ROWS, *PERFORMANCE_ROWS) if row.startswith(GRAPHICS_PREFIX)]
+    assert sorted(shown) == sorted(GRAPHICS_PREFIX + option for option in gfx.OPTIONS)
+
+
+def test_no_page_has_more_rows_than_fit_on_the_board():
+    for page, rows in PAGE_ROWS.items():
+        assert len(rows) <= MAX_ROWS, page
+
+
+def test_every_row_that_opens_a_page_is_on_the_page_it_belongs_to():
+    for row, page in OPENS.items():
+        assert any(row in rows for rows in PAGE_ROWS.values()), row
+        assert page in PAGE_ROWS and PARENT[page] in PAGE_ROWS
+    assert set(PAGE_ROWS) - {"settings"} == set(PARENT)  # every sub-page knows where Back goes
+    for row in (BACK,):
+        assert all(rows[-1] == row for rows in PAGE_ROWS.values())
 
 
 def test_the_graphics_rows_show_the_choices_and_where_the_arrows_go():
     from snake.graphics import Graphics
     from snake.menu import graphics_panel
 
-    panel = graphics_panel(
-        Settings(graphics=Graphics(shadow="off", effects="reduced"), show_fps=True)
-    )
+    panel = graphics_panel(Settings(graphics=Graphics(shadow="off", effects="reduced")))
     rows = {r.id: r for r in panel.rows}
     assert rows["gfx_shadow"].value == "Off"
     assert (rows["gfx_shadow"].can_decrease, rows["gfx_shadow"].can_increase) == (False, True)
     assert rows["gfx_effects"].value == "Reduced"
     assert (rows["gfx_effects"].can_decrease, rows["gfx_effects"].can_increase) == (True, True)
-    assert rows["fps"].value == "On" and rows["fps"].can_decrease
 
 
-# --- touch ------------------------------------------------------------------------------------
+def test_page_panel_picks_the_page_by_name():
+    from snake.menu import graphics_panel, page_panel, performance_panel, touch_panel
+
+    settings = Settings()
+    assert page_panel("settings", settings) == settings_panel(settings)
+    assert page_panel("touch", settings, 2) == touch_panel(settings, 2)
+    assert page_panel("graphics", settings) == graphics_panel(settings)
+    assert page_panel("performance", settings, 1) == performance_panel(settings, 1)
 
 
-def test_the_settings_page_has_a_touch_controls_choice():
-    rows = {r.id: r for r in settings_panel(Settings(touch="swipe")).rows}
-    assert (rows["touch"].label, rows["touch"].value) == ("Touch controls", "Swipe")
-    assert (rows["touch"].can_decrease, rows["touch"].can_increase) == (True, True)
-    first = {r.id: r for r in settings_panel(Settings(touch="auto")).rows}["touch"]
-    last = {r.id: r for r in settings_panel(Settings(touch="off")).rows}["touch"]
-    assert (first.can_decrease, first.can_increase) == (False, True)
-    assert (last.can_decrease, last.can_increase) == (True, False)
-
-
-def test_the_title_says_how_to_steer_by_touch_instead_of_showing_keys():
-    swipe = game_panel(Status.READY, touch_mode="swipe")
-    buttons = game_panel(Status.READY, touch_mode="buttons")
-    assert swipe.note == "Swipe to steer" and not swipe.hints
-    assert "arrows" in buttons.note and not buttons.hints
-    assert [r.id for r in swipe.rows] == [r.id for r in game_panel(Status.READY).rows]
-
-
-def test_without_touch_the_title_keeps_its_key_hints():
-    for mode in ("off", "auto"):
-        panel = game_panel(Status.READY, touch_mode=mode)
-        assert panel.hints and panel.note is None
-    assert game_panel(Status.READY).hints
-
-
-def test_only_the_title_changes_for_touch():
-    for status in (Status.PAUSED, Status.LOST, Status.WON):
-        assert game_panel(status, touch_mode="swipe") == game_panel(status)
+def test_the_turn_click_is_a_switch_on_the_settings_page():
+    on = {r.id: r for r in settings_panel(Settings(turn_sound=True)).rows}["turn_sound"]
+    off = {r.id: r for r in settings_panel(Settings(turn_sound=False)).rows}["turn_sound"]
+    assert (on.value, on.can_decrease, on.can_increase) == ("On", True, False)
+    assert (off.value, off.can_decrease, off.can_increase) == ("Off", False, True)

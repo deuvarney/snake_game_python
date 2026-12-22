@@ -7,7 +7,16 @@ from snake import constants as c
 from snake import graphics as gfx
 from snake import touch, ui
 from snake.game import Status
-from snake.menu import SETTINGS_ROWS, Panel, Row, game_panel, graphics_panel, settings_panel
+from snake.menu import (
+    SETTINGS_ROWS,
+    Panel,
+    Row,
+    game_panel,
+    graphics_panel,
+    performance_panel,
+    settings_panel,
+    touch_panel,
+)
 from snake.settings import Difficulty, Settings
 
 
@@ -93,6 +102,9 @@ ALL_PANELS = [
     ("settings", settings_panel(Settings())),
     ("settings in game", settings_panel(Settings(Difficulty.EXPERT, False, 0), 3, True)),
     ("graphics", graphics_panel(Settings())),
+    ("touch", touch_panel(Settings())),
+    ("performance", performance_panel(Settings())),
+    ("settings with every row", settings_panel(Settings(), len(SETTINGS_ROWS) - 1, True)),
     ("graphics on the last row", graphics_panel(Settings(show_fps=True), 6)),
 ]
 
@@ -288,3 +300,72 @@ def test_the_menu_button_draws_in_each_state(state, hot, canvas):
         0,
         255,
     )
+
+
+def test_the_touch_and_performance_pages_never_change_size_whatever_is_chosen(fonts, board):
+    """Each page keeps its own size, and place, whatever is chosen on it."""
+    import itertools
+
+    pages = {"touch": [], "performance": []}
+    for mode, side, size, feel in itertools.product(
+        touch.MODES, touch.PAD_SIDES, touch.PAD_SIZES, touch.SWIPE_FEELS
+    ):
+        settings = Settings(touch=mode, pad_side=side, pad_size=size, swipe_feel=feel)
+        pages["touch"] += [touch_panel(settings, 0), touch_panel(settings, 4)]
+    for rate, smoothness, show in itertools.product(
+        gfx.FRAME_RATES, gfx.OPTIONS["smoothness"][1], (False, True)
+    ):
+        settings = Settings(
+            frame_rate=rate, show_fps=show, graphics=gfx.Graphics(smoothness=smoothness)
+        )
+        pages["performance"] += [performance_panel(settings, 0), performance_panel(settings, 3)]
+    for name, panels in pages.items():
+        rects = {tuple(ui.panel_layout(fonts, panel, board).rect) for panel in panels}
+        assert len(rects) == 1, name
+        assert board.contains(pygame.Rect(next(iter(rects)))), name
+
+
+def test_every_settings_page_is_the_same_size_so_going_between_them_does_not_jump(fonts, board):
+    from snake import menu
+
+    rects = {
+        name: ui.panel_layout(fonts, menu.page_panel(name, Settings()), board).rect.width
+        for name in menu.PAGE_ROWS
+    }
+    assert len(set(rects.values())) == 1, rects
+
+
+def test_every_settings_pages_note_fits_without_widening_the_panel(fonts):
+    from snake import menu
+
+    for name in menu.PAGE_ROWS:
+        for in_game in (False, True):
+            panel = menu.page_panel(name, Settings(), 0, in_game)
+            note = fonts.text("body", c.SMALL_SIZE, panel.note, c.MUTED)
+            assert note.get_width() <= panel.min_width - 2 * c.PANEL_PAD_X, name
+
+
+def test_every_value_fits_between_its_arrows_and_clear_of_its_label(fonts):
+    """A choice's value is centred between two arrows; one too wide runs into them (the frame
+    rate once did), or into its label. Checked for every value of every row of every page."""
+    from snake import menu
+
+    space = 2 * c.VALUE_SPREAD - 26  # between the arrows, less their width and a gap
+    row_width = menu.SETTINGS_WIDTH - 2 * c.PANEL_PAD_X
+    value_middle = row_width - 20 - 12 - c.VALUE_SPREAD
+    checked = 0
+    for page, ids in menu.PAGE_ROWS.items():
+        for row_id in ids:
+            if row_id == menu.BACK or row_id in menu.OPENS:
+                continue
+            settings = Settings()
+            for _ in range(12):  # goes round every choice (volume has 11)
+                settings.adjust(row_id, +1, wrap=True)
+                row = next(r for r in menu.page_panel(page, settings).rows if r.id == row_id)
+                value = fonts.text("display", c.ROW_SIZE, row.value, c.TEXT, c.OUTLINE)
+                label = fonts.text("display", c.ROW_SIZE, row.label, c.TEXT, c.OUTLINE)
+                assert value.get_width() <= space, (page, row_id, row.value)
+                left_arrow = value_middle - c.VALUE_SPREAD - 8
+                assert 20 + label.get_width() <= left_arrow - 6, (page, row_id, row.label)
+                checked += 1
+    assert checked > 100

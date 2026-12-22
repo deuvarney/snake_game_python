@@ -4,8 +4,9 @@ import json
 from dataclasses import dataclass, field
 from enum import Enum
 
+from snake import graphics as gfx
 from snake import touch
-from snake.graphics import OPTIONS, Graphics
+from snake.graphics import Graphics
 
 VERSION = 1
 VOLUME_STEP = 10
@@ -41,6 +42,18 @@ class Difficulty(Enum):
         return next((d for d in cls if d.key == key), None)
 
 
+# The settings that are one of a list of choices, cheapest or smallest first: name -> choices.
+CHOICE_FIELDS: dict[str, tuple[str, ...]] = {
+    "touch": touch.MODES,
+    "pad_side": touch.PAD_SIDES,
+    "pad_size": touch.PAD_SIZES,
+    "swipe_feel": touch.SWIPE_FEELS,
+    "frame_rate": gfx.FRAME_RATES,
+}
+# Those that are on or off: the name a row adjusts it by -> the field it is kept in.
+SWITCH_FIELDS = {"sound": "sound", "turn_sound": "turn_sound", "fps": "show_fps"}
+
+
 @dataclass
 class Settings:
     difficulty: Difficulty = Difficulty.REGULAR
@@ -49,6 +62,11 @@ class Settings:
     graphics: Graphics = field(default_factory=Graphics)
     show_fps: bool = False  # the frame-rate readout (also on F3)
     touch: str = "auto"  # how to steer by touch: one of touch.MODES
+    turn_sound: bool = True  # the little click when the snake turns
+    frame_rate: str = "full"  # draw every refresh, every 2nd or every 3rd (graphics.FRAME_RATES)
+    pad_side: str = "right"  # which corner the on-screen arrows are in
+    pad_size: str = "medium"
+    swipe_feel: str = "medium"  # how sensitive swipes are
 
     @property
     def master_volume(self) -> float:
@@ -60,22 +78,22 @@ class Settings:
         round to the other; without, it stops there."""
         if name == "quality":  # the graphics preset
             self.graphics.step_preset(step, wrap)
-        elif name.startswith(GRAPHICS_PREFIX) and name[len(GRAPHICS_PREFIX) :] in OPTIONS:
+        elif name.startswith(GRAPHICS_PREFIX) and name[len(GRAPHICS_PREFIX) :] in gfx.OPTIONS:
             self.graphics.adjust(name[len(GRAPHICS_PREFIX) :], step, wrap)
+        elif name in CHOICE_FIELDS:
+            choices = CHOICE_FIELDS[name]
+            index = choices.index(getattr(self, name)) + step
+            index = index % len(choices) if wrap else min(max(index, 0), len(choices) - 1)
+            setattr(self, name, choices[index])
+        elif name in SWITCH_FIELDS:
+            # Off then On: stepping right turns it on, left turns it off, and wrapping flips it.
+            field_name = SWITCH_FIELDS[name]
+            setattr(self, field_name, not getattr(self, field_name) if wrap else step > 0)
         elif name == "difficulty":
             options = list(Difficulty)
             index = options.index(self.difficulty) + step
             index = index % len(options) if wrap else min(max(index, 0), len(options) - 1)
             self.difficulty = options[index]
-        elif name == "sound":
-            # Off then On: stepping right turns it on, left turns it off, and wrapping flips it.
-            self.sound = not self.sound if wrap else step > 0
-        elif name == "touch":
-            index = touch.MODES.index(self.touch) + step
-            index = index % len(touch.MODES) if wrap else min(max(index, 0), len(touch.MODES) - 1)
-            self.touch = touch.MODES[index]
-        elif name == "fps":
-            self.show_fps = not self.show_fps if wrap else step > 0
         elif name == "volume":
             levels = 100 // VOLUME_STEP + 1
             index = self.volume // VOLUME_STEP + step
@@ -92,7 +110,8 @@ class Settings:
             "volume": self.volume,
             "graphics": self.graphics.to_dict(),
             "show_fps": self.show_fps,
-            "touch": self.touch,
+            "turn_sound": self.turn_sound,
+            **{name: getattr(self, name) for name in CHOICE_FIELDS},
         }
 
     @classmethod
@@ -104,16 +123,16 @@ class Settings:
         difficulty = Difficulty.from_key(data.get("difficulty"))
         if difficulty is not None:
             settings.difficulty = difficulty
-        if isinstance(data.get("sound"), bool):
-            settings.sound = data["sound"]
+        for field_name in ("sound", "show_fps", "turn_sound"):
+            if isinstance(data.get(field_name), bool):
+                setattr(settings, field_name, data[field_name])
         volume = data.get("volume")
         if isinstance(volume, int) and not isinstance(volume, bool) and 0 <= volume <= 100:
             settings.volume = round(volume / VOLUME_STEP) * VOLUME_STEP
         settings.graphics = Graphics.from_dict(data.get("graphics"))
-        if isinstance(data.get("show_fps"), bool):
-            settings.show_fps = data["show_fps"]
-        if data.get("touch") in touch.MODES:
-            settings.touch = data["touch"]
+        for name, choices in CHOICE_FIELDS.items():
+            if data.get(name) in choices:
+                setattr(settings, name, data[name])
         return settings
 
 

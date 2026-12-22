@@ -112,3 +112,28 @@ def test_damaged_saved_choices_keep_the_defaults():
 
 def test_labels_are_capitalised():
     assert gfx.label("simple") == "Simple"
+
+
+def test_body_smoothness_runs_from_coarse_to_fine_and_high_is_the_old_spacing():
+    from snake import constants as c
+
+    choices = OPTIONS["smoothness"][1]
+    assert choices == ("coarse", "normal", "fine")
+    spacing = [c.SMOOTHNESS_SPACING[choice] for choice in choices]
+    assert spacing == sorted(spacing, reverse=True)  # finer is closer together
+    assert c.SMOOTHNESS_SPACING["fine"] == c.PATH_SPACING  # what High always drew
+
+
+def test_smoothness_is_shown_on_the_performance_page_but_is_part_of_the_presets():
+    assert "smoothness" in PRESETS["low"] and gfx.PERFORMANCE_OPTIONS == ("smoothness",)
+    assert "smoothness" not in gfx.LOOKS_OPTIONS
+    assert set(gfx.LOOKS_OPTIONS) | set(gfx.PERFORMANCE_OPTIONS) == set(OPTIONS)
+    g = Graphics()
+    g.adjust("smoothness", -1)
+    assert g.preset == "custom"
+
+
+def test_frame_rates_go_from_cheapest_to_richest_with_a_divisor_and_a_label_each():
+    assert gfx.FRAME_RATES == ("third", "half", "full")
+    assert [gfx.FRAME_DIVISOR[f] for f in gfx.FRAME_RATES] == [3, 2, 1]
+    assert set(gfx.FRAME_RATE_LABELS) == set(gfx.FRAME_RATES)

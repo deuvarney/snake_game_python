@@ -22,7 +22,7 @@ import pytest
 
 from snake import constants as c
 from snake.game import Status
-from snake.menu import SETTINGS_ROWS, game_panel, settings_panel
+from snake.menu import OPEN_TOUCH, SETTINGS_ROWS, game_panel, settings_panel, touch_panel
 from snake.settings import Settings
 from snake.ui import Fonts, panel_layout
 
@@ -169,8 +169,8 @@ def test_the_web_build_loads_starts_and_plays(site, tmp_path):
 
 
 def test_a_touch_screen_can_tap_through_the_menus_and_change_the_touch_setting(site, tmp_path):
-    """Touch reaches the game as mouse events marked as touch. Tap Settings, then the right
-    arrow of "Touch controls", and the choice is kept. (A static screen, so nothing races.)"""
+    """Touch reaches the game as mouse events marked as touch. Tap Settings, then "Touch controls",
+    then the right arrow of its Controls row, and the choice is kept. (A static screen, so nothing races.)"""
     pygame.init()
     pygame.display.set_mode((1, 1))
     console = []
@@ -213,9 +213,11 @@ def test_a_touch_screen_can_tap_through_the_menus_and_change_the_touch_setting(s
             console,
             seconds=15,
         )
-        row = SETTINGS_ROWS.index("touch")
         settings = panel_layout(fonts, settings_panel(Settings()), board)
-        tap(settings.arrows[row][1].center)  # the right arrow: Auto -> Swipe
+        tap(settings.rows[SETTINGS_ROWS.index(OPEN_TOUCH)].center)  # "Touch controls" opens a page
+        page.wait_for_timeout(700)
+        controls = panel_layout(fonts, touch_panel(Settings()), board)
+        tap(controls.arrows[0][1].center)  # its first row, Controls: right arrow, Auto -> Swipe
         wait_for(
             page,
             lambda: page.evaluate("localStorage.getItem('fake-snake-settings')"),

@@ -21,6 +21,7 @@ class Audio:
     def __init__(self, enabled: bool = True, rng: random.Random | None = None):
         self.sounds: dict[str, pygame.mixer.Sound] = {}
         self.muted = False
+        self.turn_click = True  # the quiet click when the snake turns; a setting
         self._volumes: dict[str, float] = {}  # each sound's own level, before the master volume
         self._master = 1.0
         if not enabled:
@@ -58,7 +59,7 @@ class Audio:
         return bool(self.sounds)
 
     def play(self, name: str) -> None:
-        if self.muted or name not in self.sounds:
+        if self.muted or name not in self.sounds or (name == "turn" and not self.turn_click):
             return
         self.sounds[name].play()
 
@@ -71,6 +72,7 @@ class Audio:
     def apply(self, settings: Settings) -> None:
         """Take on the player's sound settings: on or off, and how loud."""
         self.muted = not settings.sound
+        self.turn_click = settings.turn_sound
         self._master = settings.volume / 100
         for name, sound in self.sounds.items():
             sound.set_volume(self._volumes[name] * self._master)
