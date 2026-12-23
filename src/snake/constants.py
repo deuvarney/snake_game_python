@@ -136,6 +136,11 @@ ROW_SIZE = 28
 BODY_SIZE = 20
 SMALL_SIZE = 17
 STATS_SIZE = 14  # the frame-rate readout, in the frame under the board
+# A frame is "late" in the readout when it took this many times longer than the usual frame (the
+# median of the last couple of seconds), which a stall, a garbage collection or a heavy draw does. Not
+# judged until this many frames have been seen, so the page loading is not counted.
+LATE_FRAME_FACTOR = 1.5
+LATE_FRAME_MIN_SAMPLES = 10
 STATS_Y = SCREEN_HEIGHT - MARGIN // 2 + 1
 KEY_SIZE = 16
 
