@@ -19,8 +19,8 @@ uv run python src/main.py
 ## Controls
 
 - **Mouse or touch**: click a menu row to choose it, and the arrows on a setting to change it. The button at the top right opens the pause menu, and closes menus again.
-- **Touch**: swipe anywhere on the board to turn (one drag can turn more than once), or use the on-screen arrows in the bottom right corner. Which one is a setting; by default a swipe steers as soon as a touch screen is detected.
-- **Arrow keys** move around the menus, and steer the snake while you play. The turn happens on the snake's next move; up to two quick turns are remembered.
+- **Touch**: swipe to turn (one drag can turn more than once), use the on-screen arrows, or use the virtual joystick; the arrows and the joystick sit in a bottom corner of your choice. Which one is a setting; by default a swipe steers as soon as a touch screen is detected. On a phone held upright the game is a strip with space above and below it, and a swipe that starts in that space steers too.
+- **Arrow keys** or **W A S D** move around the menus, and steer the snake while you play. The turn happens on the snake's next move; up to two quick turns are remembered.
 - **Enter** or **Space** chooses the highlighted menu item (Play, Play again, Resume, Settings...)
 - **P** or **Esc** pauses and resumes (the game also pauses when you switch away from the window). After choosing Resume the game counts 3, 2, 1 before the snake moves, so you can get your hands ready; Esc during the count goes back to the menu. **Esc** or **Backspace** also leaves the settings.
 - **M** mutes and unmutes the sound, on any screen
@@ -39,7 +39,7 @@ Open **Settings** from the title, the pause menu or the game-over panel. Left an
 
 A new difficulty applies from the next game, so changing it from the pause menu never speeds up the snake you are steering. **Sound** and **Volume** (steps of 10) apply at once; **Turn click** switches off the small click that sounds on each turn.
 
-**Touch controls** opens a page: *Controls* chooses how to steer by touch (*Auto*: swipe once a touch screen is detected; *Swipe*; *Buttons*, arrows on the screen; or *Off*), *Button side* puts the arrows at the left or the right, *Button size* is Small, Medium or Large, and *Swipe sensitivity* is how far a finger must move to turn (Low, Medium, High).
+**Touch controls** opens a page: *Controls* chooses how to steer by touch (*Auto*: swipe once a touch screen is detected; *Swipe*; *Buttons*, arrows on the screen; *Joystick*, a virtual stick you hold and push the way you want to go; or *Off*), *Control side* puts the arrows or the joystick at the left or the right, *Control size* is Small, Medium or Large, and *Swipe sensitivity* is how far a finger must move to turn (Low, Medium, High).
 
 **Graphics** is *Low*, *Medium* or *High*, and **Customise graphics** sets smooth edges, body shading, shadow, effects and the face one by one (the page then says *Custom*). Lower settings draw less, which helps a slow device or a high-refresh display. **Performance**, a page inside Graphics, has *Frame rate* (*Full* draws on every screen refresh; *Half* or *Third* on every 2nd or 3rd, which keeps the pace even on a 120 Hz or faster screen the game cannot keep up with), *Body smoothness* (how finely the curve of the body is drawn: Fine, Normal or Coarse) and *Show frame rate*.
 
@@ -69,6 +69,8 @@ uv run --group web pytest -m web                   # builds it and plays it in a
 ```
 
 The first load fetches pygbag's runtime from its CDN, so the browser needs a network connection. Publishing is the `pages` workflow, which runs on every change to `main` (and by hand from the Actions tab). One-time setup in the repository: **Settings → Pages → Source: GitHub Actions**.
+
+The web version is also an installable app and works offline. In Chrome, Edge or Safari on a phone or computer, use the browser's *Install* or *Add to Home Screen*; it then opens in its own window, with its own icon. After the first load the game, and pygbag's runtime (about 23 MB, kept by the service worker `web/sw.js`), are stored on the device, so it starts with no network. Online, you always get the newest version; offline, the last one you had.
 
 Code lives in `src/snake/`; see [AGENTS.md](AGENTS.md) for the layout and conventions, and [docs/ROADMAP.md](docs/ROADMAP.md) for what is planned.
 

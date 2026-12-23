@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "Fake Snake",
+  "short_name": "Snake",
+  "description": "A snake game you can play in the browser. Four speeds, smooth movement, and a snake that digests its food.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b1d22",
+  "theme_color": "#0b1d22",
+  "categories": ["games"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

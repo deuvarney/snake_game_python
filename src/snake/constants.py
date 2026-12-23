@@ -185,4 +185,11 @@ DPAD_MARGIN = 14  # from the bottom corner of the window, on the side chosen
 DPAD_ALPHA = 105  # translucent, so the snake and the apple can be seen through them
 DPAD_FILL: Colour = (8, 24, 30)
 DPAD_PRESSED: Colour = (96, 226, 206)
+# The joystick takes the d-pad's corner and size (it fills the same square), so a player's choice
+# of side and size serves both. Its numbers are shares of the base's radius.
+JOYSTICK_KNOB = 0.32  # the knob's radius
+JOYSTICK_TRAVEL = 0.62  # how far from the middle the knob can be pulled
+JOYSTICK_DEADZONE = 0.28  # pulled less than this, it points nowhere
+JOYSTICK_REACH = 1.2  # a press this near the base (generous, for a thumb) picks up the stick
+JOYSTICK_KNOB_ALPHA = 170
 DPAD_ARROW: Colour = (246, 252, 250)

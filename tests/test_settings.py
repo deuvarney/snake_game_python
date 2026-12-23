@@ -208,7 +208,9 @@ def test_touch_controls_start_on_auto_and_go_round_in_order():
     for _ in range(4):
         s.adjust("touch", +1)
         seen.append(s.touch)
-    assert seen == ["swipe", "buttons", "off", "off"]  # it stops at the end
+    assert seen == ["swipe", "buttons", "joystick", "off"]  # it stops at the end
+    s.adjust("touch", +1)
+    assert s.touch == "off"
     s.adjust("touch", +1, wrap=True)
     assert s.touch == "auto"
     s.adjust("touch", -1)

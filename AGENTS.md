@@ -31,7 +31,7 @@ src/snake/storage.py   where settings are kept: FileStore (desktop), BrowserStor
 src/snake/settings.py  Difficulty (name -> move interval) and Settings; load/save as JSON. No pygame.
 src/snake/graphics.py  the graphics options (smooth edges, body shading, shadow, effects, face), their presets, what the renderer asks. No pygame.
 src/snake/stats.py     rolling frame timing for the on-screen readout. No pygame.
-src/snake/touch.py     steering by touch: SwipeTracker, the d-pad's geometry and hit test, the modes, asking a browser if it is a phone. No pygame.
+src/snake/touch.py     steering by touch: SwipeTracker, Joystick, the d-pad's and joystick's geometry and hit test, the modes, asking a browser if it is a phone, telling the page when a swipe outside the canvas should steer. No pygame.
 src/snake/menu.py      what each menu shows: Panel and Row data for the title, pause, game-over and settings screens. No pygame.
 src/snake/ui.py        fonts (bundled, cached) and drawing a Panel: rows, arrows, key caps
 src/snake/assets/      fonts/ holds Lilita One and Varela Round, with their OFL licences
@@ -40,8 +40,8 @@ src/snake/render.py    drawing each frame
 src/snake/app.py       window, input handling, main loop, fixed-timestep clock
 src/snake/constants.py tuning values: sizes, timing, colours, text positions
 tests/                 conftest.py selects the dummy SDL drivers before pygame loads; tests/web/ is the browser smoke test (marker `web`, off by default)
-tools/                 build_web.py (the web build), make_icon.py (draws web/icon.png)
-web/                   page.tmpl (the loading page pygbag fills in) and icon.png
+tools/                 build_web.py (the web build, then adds the app files and stamps the service worker), make_icon.py (draws the icons in web/)
+web/                   page.tmpl (the loading page pygbag fills in), manifest.webmanifest, sw.js (the service worker), icon.png and the app icons
 .github/workflows/     test.yml, pages.yml
 docs/ROADMAP.md        what is built and what is planned
 ```
@@ -105,6 +105,9 @@ docs/ROADMAP.md        what is built and what is planned
 ## Steering by touch
 
 - Touch options live on `Page.TOUCH`: the mode, the side and size of the arrows (`pad_side`, `pad_size`; `touch.dpad_*` take both, the renderer keeps one sprite set per size) and the swipe distance (`swipe_feel`, `SWIPE_DISTANCES`). `Settings.CHOICE_FIELDS` and `SWITCH_FIELDS` drive `adjust`, saving and loading for every simple setting, so a new one is a field, a tuple of choices and a row.
+- **Joystick** (`touch.Joystick`, `sprites.make_joystick`, `Renderer._draw_joystick`): a base in the d-pad's corner, side and size (the same two settings), a knob pulled up to `JOYSTICK_TRAVEL` of the radius. The pull's dominant axis is the way (a diagonal keeps the old way until one axis wins, like a swipe); near the middle (`JOYSTICK_DEADZONE`) it points nowhere. It steers when the way changes **and** `App._hold_stick` asks every update while held, like a held key, so a turn the game could not take yet (two already waiting) is not lost; `Game.steer` ignores a repeat. The base and knob are pre-rendered per size and the knob is a blit at an offset, so the stick costs about the same as the arrows. A press within `JOYSTICK_REACH` of the base picks it up.
+- **WASD** works like the arrow keys everywhere (`UP_KEYS` and so on in `app.py`): steering, the menus and the settings pages.
+- **A swipe that starts outside the canvas.** Measured (a scratch page whose game only logged events): a gesture that starts on the canvas keeps arriving when it leaves it (positions clamp at the edge), but one that starts outside reaches the game as nothing, because SDL listens on the canvas. The canvas is not enlarged (it would be CSS-stretched, or SDL's coordinates would be wrong, and a bigger surface costs more to draw). Instead a script in `web/page.tmpl` passes a touch that starts outside the canvas on to it as a mouse drag, **moved to start at the canvas centre**: a swipe only matters by its direction, and from the centre it can never land on the menu button or a menu row. It only does so while Python has said a swipe would steer (`App._tell_page` calls `window.swipe_anywhere(on)` on a change, not per frame). Mouse drags that start outside are deliberately not passed on: SDL then captures the mouse and the browser's own moves leak through with wrong positions. `html, body` have `touch-action: none` so a stray swipe does not scroll, zoom or pull to refresh.
 - Every value must fit between its row's arrows (`test_every_value_fits_between_its_arrows...`): a long one ("Every frame") ran into them once.
 
 - **What the browser sends** (measured in the web build with emulated touch, not assumed): a touch arrives as mouse events with `touch=True` (`MOUSEMOTION`, `MOUSEBUTTONDOWN`, `MOUSEBUTTONUP`, a drag is motion with button 1 held, about 20 px apart) and also as `FINGERDOWN/MOTION/UP`. A real mouse has `touch=False`. We use the mouse events, so the same code serves a mouse drag, a finger and a touch-screen laptop, and ignore the finger events apart from noticing them.
@@ -123,6 +126,8 @@ docs/ROADMAP.md        what is built and what is planned
 - A panel whose text changes must not change size (`Panel.min_width`; a test covers every combination for the settings page).
 
 ## The web version
+
+- **Installable and offline** (`web/manifest.webmanifest`, `web/sw.js`, the icons made by `tools/make_icon.py`; `tools/build_web.py` copies them and stamps the worker's build id, a hash of the page and the game, so each build is a new worker and old copies are dropped). Our own files are network first (a visitor online gets the newest game; a slow or missing network falls back to the copy kept last time); pygbag's runtime from its CDN (about 23 MB: `main.wasm` 13 MB, `main.data` 7 MB, pygame's wheel) is cache first, since its URLs carry a version. **On a first visit those files are fetched before the worker is in charge, so it never sees them**: once the splash is gone the page sends the worker the list of CDN addresses it used (`performance.getEntriesByType("resource")`) and the worker fetches (cors) and keeps them. There is no list in the code to go out of date when pygbag is upgraded, but the CDN host name is in `sw.js` and the page script. The worker's `SHELL` is precached with `addAll`, which fails the whole install if one file is missing; a test checks every name is something the build makes. pygbag's own service worker registration is commented out in its template, and ours is `sw.js` in the build root, so its scope is the page's folder (GitHub Pages serves under `/snake_game_python/`: keep every address in the manifest and worker relative). The maskable icon is the picture alone on a full square (a phone cuts it to any shape); the others are the tile. Tested in headless Chromium: installed, runtime kept, then `set_offline(True)`, reload, game starts. **Not checked: the actual install prompt, iOS Add to Home Screen, or a real phone.**
 
 - Built with pygbag 0.9.3 (CPython 3.12 and its own pygame-ce, currently 2.5.7, in WebAssembly). The runtime is fetched from pygbag's CDN at load. Build only with `tools/build_web.py` so that our page, icon and `--ume_block 0` (start without a click) are used. pygbag bundles everything under `src/`, so tests and tools stay outside it.
 - The browser runs Python 3.12: no newer syntax. `main()` is async and `App.run` awaits `asyncio.sleep(0)` each frame; keep that. Never block in the loop.

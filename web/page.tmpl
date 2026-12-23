@@ -194,7 +194,9 @@ function show_infobox() {
     <meta property="og:title" content="{{cookiecutter.title}}">
     <meta property="og:description" content="A snake game you can play in the browser.">
     <link rel="icon" type="image/png" href="favicon.png">
-    <link rel="apple-touch-icon" href="favicon.png">
+    <link rel="apple-touch-icon" href="icon-192.png">
+    <link rel="manifest" href="manifest.webmanifest">
+    <meta name="apple-mobile-web-app-title" content="Fake Snake">
 
     <style>
         #status {
@@ -306,6 +308,7 @@ function show_infobox() {
             -webkit-tap-highlight-color: transparent;
         }
         canvas.emscripten { touch-action: none; }
+        html, body { touch-action: none; overscroll-behavior: none; }
         #transfer, #infobox { display: none !important; }   /* pygbag's own boxes */
 
         #splash {
@@ -446,12 +449,16 @@ function show_infobox() {
         </style>
 
     <script>
-/*
-        if (navigator.serviceWorker)
-            navigator.serviceWorker.register("{{cookiecutter.cdn}}pygbag{{cookiecutter.version}}.js")
-        else
-            console.warn("Service workers not supported")
-*/
+        // pygbag's own service worker is not used (its template had it commented out); ours is
+        // sw.js, which makes the game installable and playable offline. It is registered once the
+        // page has loaded, so that does not slow the loading screen.
+        if ("serviceWorker" in navigator) {
+            window.addEventListener("load", function () {
+                navigator.serviceWorker.register("sw.js").catch(function (error) {
+                    console.warn("sw: not registered", error);
+                });
+            });
+        }
     </script>
 
     <script src="{{cookiecutter.cdn}}/browserfs.min.js"></script>
@@ -679,6 +686,96 @@ frameborder="1"
             splash.classList.add("failed");
             status.textContent = message || "Something went wrong. Please reload the page.";
         };
+    })();
+    </script>
+
+    <script type="application/javascript">
+    // Swiping anywhere. The game only hears the canvas, and on a phone held upright the canvas
+    // is a small strip with page above and below it. While the game says a swipe would steer
+    // (swipe_anywhere(true), called from Python), a touch that starts outside the canvas is
+    // passed on as a mouse drag on it. (A mouse drag that starts outside is left alone: passing
+    // it on lets the browser's own mouse moves leak through with the wrong positions, and a
+    // desktop window has little outside the canvas anyway.) A swipe only matters by which way it goes, so
+    // the drag is moved to start in the middle of the canvas: it can never land on a menu button.
+    // The canvas stays its size and the game draws exactly what it did.
+    (function () {
+        let on = false;
+        let drag = null;     // the touch being passed on: where it started, and which finger
+        const canvas = function () { return document.getElementById("canvas"); };
+
+        window.swipe_anywhere = function (value) { on = !!value; };
+
+        function pass(type, x, y, buttons) {
+            const c = canvas();
+            if (!c || !drag) return;
+            const r = c.getBoundingClientRect();
+            const px = r.left + r.width / 2 + (x - drag.x);
+            const py = r.top + r.height / 2 + (y - drag.y);
+            c.dispatchEvent(new MouseEvent(type, {
+                bubbles: true, cancelable: true, view: window, button: 0, buttons: buttons,
+                clientX: px, clientY: py, screenX: px, screenY: py,
+            }));
+        }
+        function begin(x, y) {
+            drag = { x: x, y: y };
+            pass("mousemove", x, y, 0);
+            pass("mousedown", x, y, 1);
+        }
+        function finish(x, y) {
+            pass("mouseup", x, y, 0);
+            drag = null;
+        }
+        function finger(event) {
+            for (const t of event.changedTouches) if (t.identifier === drag.id) return t;
+            return null;
+        }
+
+        document.addEventListener("touchstart", function (event) {
+            if (!on || drag || event.target === canvas()) return;
+            const t = event.changedTouches[0];
+            begin(t.clientX, t.clientY);
+            drag.id = t.identifier;
+            event.preventDefault();
+        }, { passive: false });
+        document.addEventListener("touchmove", function (event) {
+            if (!drag) return;
+            const t = finger(event);
+            if (t) { pass("mousemove", t.clientX, t.clientY, 1); event.preventDefault(); }
+        }, { passive: false });
+        function touchDone(event) {
+            if (!drag) return;
+            const t = finger(event);
+            if (t) { finish(t.clientX, t.clientY); event.preventDefault(); }
+        }
+        document.addEventListener("touchend", touchDone, { passive: false });
+        document.addEventListener("touchcancel", touchDone, { passive: false });
+
+        // switching the steering off in the middle of a gesture lets it go
+        setInterval(function () {
+            if (!on && drag) finish(drag.x, drag.y);
+        }, 200);
+    })();
+    </script>
+
+    <script type="application/javascript">
+    // Once the game is running, tell the service worker (sw.js) which of pygbag's runtime files
+    // this visit used, so it keeps them and the game can be played offline. On the first visit
+    // they were all fetched before the worker was in charge, so it could not have seen them.
+    (function () {
+        if (!("serviceWorker" in navigator)) return;
+        const timer = setInterval(async function () {
+            if (document.getElementById("splash")) return;   // still loading
+            clearInterval(timer);
+            try {
+                const registration = await navigator.serviceWorker.ready;
+                const urls = performance.getEntriesByType("resource")
+                    .map(function (entry) { return entry.name; })
+                    .filter(function (name) { return name.indexOf("https://pygame-web.github.io/") === 0; });
+                if (registration.active && urls.length) registration.active.postMessage({ warm: urls });
+            } catch (error) {
+                console.warn("sw: could not keep the runtime for offline play", error);
+            }
+        }, 1000);
     })();
     </script>
 

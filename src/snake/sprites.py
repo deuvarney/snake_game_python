@@ -3,6 +3,7 @@
 import pygame
 
 from snake import constants as c
+from snake import touch
 from snake.game import Direction
 from snake.layout import Rect
 
@@ -159,3 +160,53 @@ def make_dpad_buttons(
             pair.append(pygame.transform.smoothscale(surface, (size, size)))
         buttons[direction] = (pair[0], pair[1])
     return buttons
+
+
+def make_joystick(
+    size: int = c.DPAD_BUTTON,
+) -> tuple[pygame.Surface, pygame.Surface, pygame.Surface]:
+    """The virtual joystick as (base, knob at rest, knob held): a translucent disc with a tick
+    for each way, and a knob. Drawn once; the renderer moves the knob with a blit, so the stick
+    costs next to nothing each frame. It fills the square the d-pad of that size would."""
+    radius = touch.joystick_radius(size)
+    side = round(2 * radius)
+    big = side * _SCALE
+    base = pygame.Surface((big, big), pygame.SRCALPHA)
+    middle = big / 2
+    pygame.draw.circle(base, (*c.DPAD_FILL, c.DPAD_ALPHA), (middle, middle), middle - _SCALE * 3)
+    pygame.draw.circle(
+        base, (255, 255, 255, 90), (middle, middle), middle - _SCALE * 3, width=_SCALE * 2
+    )
+    pygame.draw.circle(
+        base,
+        (255, 255, 255, 40),
+        (middle, middle),
+        middle * c.JOYSTICK_TRAVEL,
+        width=_SCALE * 2,
+    )
+    for direction in Direction:  # a small arrow head for each way, near the rim
+        dx, dy = direction.value
+        out, back, half = middle * 0.8, middle * 0.68, middle * 0.09
+        pygame.draw.polygon(
+            base,
+            (*c.DPAD_ARROW, 150),
+            [
+                (middle + dx * out, middle + dy * out),
+                (middle + dx * back + dy * half, middle + dy * back - dx * half),
+                (middle + dx * back - dy * half, middle + dy * back + dx * half),
+            ],
+        )
+    knob_radius = radius * c.JOYSTICK_KNOB
+    knobs = []
+    for held in (False, True):
+        k = round(2 * knob_radius)
+        surface = pygame.Surface((k * _SCALE, k * _SCALE), pygame.SRCALPHA)
+        centre = k * _SCALE / 2
+        fill = c.DPAD_PRESSED if held else c.DPAD_ARROW
+        alpha = 230 if held else c.JOYSTICK_KNOB_ALPHA
+        pygame.draw.circle(surface, (*fill, alpha), (centre, centre), centre - _SCALE * 2)
+        pygame.draw.circle(
+            surface, (*c.DPAD_FILL, 120), (centre, centre), centre - _SCALE * 2, width=_SCALE * 2
+        )
+        knobs.append(pygame.transform.smoothscale(surface, (k, k)))
+    return pygame.transform.smoothscale(base, (side, side)), knobs[0], knobs[1]

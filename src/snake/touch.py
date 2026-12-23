@@ -1,4 +1,4 @@
-"""Steering by touch: swipes and an on-screen d-pad. Plain maths and geometry; no pygame.
+"""Steering by touch: swipes, an on-screen d-pad and a virtual joystick. Plain maths and geometry; no pygame.
 
 Positions are in window pixels. The browser reports a touch as mouse events (marked as touch),
 so the app feeds these from the mouse events and a swipe works the same with a mouse drag.
@@ -11,15 +11,21 @@ Point = tuple[float, float]
 Rect = tuple[int, int, int, int]
 
 # What the setting can be. "auto" means swipes once a touch screen has been seen.
-MODES = ("auto", "swipe", "buttons", "off")
-LABELS = {"auto": "Auto", "swipe": "Swipe", "buttons": "Buttons", "off": "Off"}
+MODES = ("auto", "swipe", "buttons", "joystick", "off")
+LABELS = {
+    "auto": "Auto",
+    "swipe": "Swipe",
+    "buttons": "Buttons",
+    "joystick": "Joystick",
+    "off": "Off",
+}
 PAD_SIDES = ("left", "right")  # which bottom corner the arrows sit in
 PAD_SIZES = tuple(c.DPAD_SIZES)  # small, medium, large
 SWIPE_FEELS = ("low", "medium", "high")  # how sensitive a swipe is: high turns after a short drag
 
 
 def resolve(choice: str, touch_seen: bool) -> str:
-    """What is in force: "swipe", "buttons" or "off". Auto swipes once a touch has been seen."""
+    """What is in force: "swipe", "buttons", "joystick" or "off". Auto swipes once a touch has been seen."""
     if choice == "auto":
         return "swipe" if touch_seen else "off"
     return choice
@@ -34,6 +40,16 @@ def coarse_pointer(window: object) -> bool:
         )
     except Exception:
         return False
+
+
+def swipe_anywhere(window: object, on: bool) -> None:
+    """Tell the page whether a swipe that starts outside the game's canvas should steer
+    (web/page.tmpl passes such a drag on to the canvas). Quietly nothing if the page cannot be
+    told, as on the desktop."""
+    try:
+        window.swipe_anywhere(on)  # type: ignore[attr-defined]
+    except Exception:
+        pass
 
 
 class SwipeTracker:
@@ -118,3 +134,75 @@ def dpad_hit(
     if abs(dx) >= abs(dy):
         return Direction.RIGHT if dx > 0 else Direction.LEFT
     return Direction.DOWN if dy > 0 else Direction.UP
+
+
+# --- the joystick -------------------------------------------------------------------------------
+
+
+def joystick_radius(size: int = c.DPAD_BUTTON) -> float:
+    """The base's radius: it fills the square the d-pad of that size would."""
+    return (3 * size + 2 * c.DPAD_GAP) / 2
+
+
+def joystick_centre(
+    screen_size: tuple[int, int], side: str = "right", size: int = c.DPAD_BUTTON
+) -> Point:
+    """The middle of the joystick: where the d-pad's middle would be."""
+    return dpad_centre(screen_size, side, size)
+
+
+class Joystick:
+    """A virtual stick: a thumb pulled away from the base's middle points the snake that way.
+
+    Like a held key, it keeps pointing until it is let go or moved. `direction` is where it
+    points now (none while the knob is near the middle), so the app can keep asking the game to
+    turn that way; `move` says when it has changed. A diagonal keeps the way it had until one
+    axis clearly wins, so the stick does not flutter between two ways.
+    """
+
+    def __init__(self, dominance: float = c.SWIPE_DOMINANCE):
+        self.dominance = dominance
+        self._centre: Point | None = None
+        self._radius = 0.0
+        self.direction: Direction | None = None
+        self.offset: Point = (
+            0.0,
+            0.0,
+        )  # where the knob is, from the middle, pulled no further than it can go
+
+    @property
+    def active(self) -> bool:
+        return self._centre is not None
+
+    def press(self, pos: Point, centre: Point, radius: float) -> bool:
+        """A finger went down at pos. True if it is on the stick (so it is picked up)."""
+        if max(abs(pos[0] - centre[0]), abs(pos[1] - centre[1])) > radius * c.JOYSTICK_REACH:
+            return False
+        self._centre, self._radius = centre, radius
+        self.direction = None
+        self.offset = (0.0, 0.0)
+        return True
+
+    def release(self) -> None:
+        self._centre = None
+        self.direction = None
+        self.offset = (0.0, 0.0)
+
+    def move(self, pos: Point) -> Direction | None:
+        """The finger is now at pos. The new way the stick points, if that changed."""
+        if self._centre is None:
+            return None
+        dx, dy = pos[0] - self._centre[0], pos[1] - self._centre[1]
+        travel = self._radius * c.JOYSTICK_TRAVEL
+        length = (dx * dx + dy * dy) ** 0.5
+        scale = min(1.0, travel / length) if length else 1.0
+        self.offset = (dx * scale, dy * scale)
+        before = self.direction
+        if length < self._radius * c.JOYSTICK_DEADZONE:
+            self.direction = None
+        elif abs(dx) >= abs(dy) * self.dominance:
+            self.direction = Direction.RIGHT if dx > 0 else Direction.LEFT
+        elif abs(dy) >= abs(dx) * self.dominance:
+            self.direction = Direction.DOWN if dy > 0 else Direction.UP
+        # else: too diagonal to say, so it keeps its way
+        return self.direction if self.direction is not before else None

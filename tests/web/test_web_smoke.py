@@ -229,3 +229,142 @@ def test_a_touch_screen_can_tap_through_the_menus_and_change_the_touch_setting(s
         assert saved["touch"] == "swipe"
         assert not [line for line in console if "Traceback" in line], "\n".join(console)
         browser.close()
+
+
+def snake_height(image):
+    """How far down the snake's green is on average (its body is the only green)."""
+    ys = [
+        y
+        for x in range(0, image.get_width(), 2)
+        for y in range(0, image.get_height(), 2)
+        if (p := image.get_at((x, y))).g > p.r + 30 and p.g > p.b + 30
+    ]
+    assert ys, "no snake on screen"
+    return sum(ys) / len(ys)
+
+
+def test_a_swipe_that_starts_outside_the_canvas_steers_on_a_phone(site, tmp_path):
+    """Held upright, a phone shows the game as a strip with page above and below it. A swipe that
+    starts in that page is passed on to the game (see web/page.tmpl). The snake starts heading
+    right; swiping down from above the canvas must turn it down."""
+    pygame.init()
+    pygame.display.set_mode((1, 1))
+    console = []
+    with sync_api.sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context = browser.new_context(**playwright.devices["Pixel 7"])
+        context.add_init_script(
+            "localStorage.setItem('fake-snake-settings', "
+            "JSON.stringify({version: 1, difficulty: 'easy', touch: 'swipe'}))"
+        )
+        page = context.new_page()
+        page.on("console", lambda message: console.append(message.text))
+        page.goto(site)
+        wait_for(
+            page,
+            lambda: not page.locator("#splash").count(),
+            "the loading screen never went away",
+            console,
+        )
+        page.wait_for_timeout(1500)
+        box = page.locator("canvas#canvas").bounding_box()
+        assert box["y"] > 60, "the phone's canvas should leave room above it"
+        scale = box["width"] / WIDTH
+
+        def inside(point):
+            return (box["x"] + point[0] * scale, box["y"] + point[1] * scale)
+
+        touch = context.new_cdp_session(page)
+
+        def send(kind, points):
+            touch.send(
+                "Input.dispatchTouchEvent",
+                {"type": kind, "touchPoints": [{"x": x, "y": y} for x, y in points]},
+            )
+            page.wait_for_timeout(40)
+
+        title = panel_layout(
+            Fonts(),
+            game_panel(Status.READY, touch_mode="swipe"),
+            pygame.Rect(c.BOARD_ORIGIN, (c.BOARD_WIDTH, c.BOARD_HEIGHT)),
+        )
+        send("touchStart", [inside(title.rows[0].center)])  # Play
+        send("touchEnd", [])
+        page.wait_for_timeout(150)
+        before = snake_height(pixels(page, tmp_path / "before.png"))
+
+        x, top = box["x"] + box["width"] / 2, box["y"] / 2  # in the page above the canvas
+        send("touchStart", [(x, top)])
+        for step in range(1, 7):
+            send("touchMove", [(x, top + 14 * step)])
+        send("touchEnd", [])
+        page.wait_for_timeout(700)
+        after = snake_height(pixels(page, tmp_path / "after.png"))
+        assert after > before + 8, f"the snake did not turn down ({before:.0f} -> {after:.0f})"
+        assert not [line for line in console if "Traceback" in line], "\n".join(console)
+        browser.close()
+
+
+def test_the_game_is_installable_and_plays_with_no_network(site, tmp_path):
+    """The manifest is served, a service worker takes charge and keeps what the game needs
+    (including pygbag's runtime from its CDN), and then a reload with the network off still
+    starts the game."""
+    pygame.init()
+    pygame.display.set_mode((1, 1))
+    console = []
+    with sync_api.sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context = browser.new_context(viewport={"width": WIDTH, "height": HEIGHT})
+        page = context.new_page()
+        page.on("console", lambda message: console.append(message.text))
+        page.goto(site)
+        wait_for(
+            page,
+            lambda: not page.locator("#splash").count(),
+            "the loading screen never went away",
+            console,
+        )
+
+        manifest = page.evaluate("fetch('manifest.webmanifest').then(r => r.json())")
+        assert manifest["display"] == "standalone" and manifest["icons"]
+        page.evaluate("navigator.serviceWorker.ready")
+
+        def kept():
+            return page.evaluate(
+                "caches.open('fake-snake-runtime').then(c => c.keys())"
+                ".then(keys => keys.map(r => r.url))"
+            )
+
+        # Once the game is running, the page tells the worker what the runtime was, and it keeps it.
+        wait_for(
+            page,
+            lambda: (
+                any(u.endswith("main.wasm") for u in kept())
+                and any(".whl" in u for u in kept())  # pygbag writes its address ending in "#"
+            ),
+            "the runtime was not kept for offline play",
+            console,
+            seconds=120,
+        )
+        assert page.evaluate("caches.keys()") and any(
+            name.startswith("fake-snake-app-") for name in page.evaluate("caches.keys()")
+        )
+
+        context.set_offline(True)
+        console.clear()
+        page.reload()
+        wait_for(
+            page,
+            lambda: any("game: started" in line for line in console),
+            "the game did not start with the network off",
+            console,
+            seconds=90,
+        )
+        wait_for(
+            page,
+            lambda: teal_share(pixels(page, tmp_path / "offline.png")) > 0.2,
+            "the board did not appear with the network off",
+            console,
+        )
+        assert not [line for line in console if "Traceback" in line], "\n".join(console)
+        browser.close()
