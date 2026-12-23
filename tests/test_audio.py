@@ -1,6 +1,7 @@
 import pygame
 import pytest
 
+from snake import constants as c
 from snake import synth
 from snake.audio import Audio
 from snake.game import Event
@@ -147,3 +148,27 @@ def test_the_turn_click_can_be_turned_off_and_nothing_else_is_affected():
     audio.apply(Settings(turn_sound=True))
     audio.play("turn")
     assert len(plays) == 3
+
+
+def test_the_browser_gets_a_bigger_mixer_buffer_than_the_desktop(monkeypatch):
+    """In a browser the sound is mixed on the same thread that draws, so a long frame starves a
+    small buffer and it crackles. Measured: at 512 samples (11 ms) the page's audio callbacks came
+    up to 35 ms apart under load; at 2048 (43 ms) they kept up."""
+    asked = []
+    monkeypatch.setattr(pygame.mixer, "pre_init", lambda **kw: asked.append(kw))
+    Audio.prepare(in_browser=False)
+    assert asked == []  # the desktop keeps pygame's own default, which is quicker to respond
+    Audio.prepare(in_browser=True)
+    assert asked == [{"buffer": c.WEB_MIXER_BUFFER}]
+    assert c.WEB_MIXER_BUFFER >= 2048
+
+
+def test_the_app_prepares_the_mixer_before_pygame_starts_it(monkeypatch):
+    order = []
+    monkeypatch.setattr(Audio, "prepare", staticmethod(lambda in_browser: order.append("prepare")))
+    real_init = pygame.init
+    monkeypatch.setattr(pygame, "init", lambda: (order.append("init"), real_init())[1])
+    from snake.app import App
+
+    App(sound=False)
+    assert order[:2] == ["prepare", "init"]
