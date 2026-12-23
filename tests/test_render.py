@@ -690,3 +690,31 @@ def test_the_arrows_are_drawn_on_the_chosen_side_and_at_the_chosen_size(renderer
             # the same spot on the other side of the window is left alone
             mirror = (c.SCREEN_WIDTH - 1 - probe[0], probe[1])
             assert renderer.screen.get_at(mirror)[:3] == bare.get_at(mirror)[:3], (side, size)
+
+
+def test_the_joystick_draws_a_base_and_a_knob_that_follows_the_thumb(renderer, game):
+    from snake import touch
+
+    game.food = (0, 0)
+    size = c.DPAD_SIZES["medium"]
+    cx, cy = touch.joystick_centre(c.SCREEN_SIZE, "right", size)
+    radius = touch.joystick_radius(size)
+    rim = (round(cx), round(cy - radius * 0.93))  # the base's edge ring
+    side_spot = (round(cx + 40), round(cy))
+    renderer.draw(game, 1.0, 16, View())
+    bare_rim, bare_side = renderer.screen.get_at(rim), renderer.screen.get_at(side_spot)
+    renderer.draw(game, 1.0, 32, View(joystick=True))
+    assert renderer.screen.get_at(rim) != bare_rim  # the base is there
+    at_rest_side = renderer.screen.get_at(side_spot)
+    renderer.draw(game, 1.0, 48, View(joystick=True, stick=(40, 0)))
+    assert renderer.screen.get_at(side_spot) != at_rest_side  # the knob has moved there
+    assert renderer.screen.get_at(side_spot) != bare_side
+
+
+def test_the_joystick_sprites_are_made_once_for_each_size_used(renderer, game):
+    for t in range(3):
+        renderer.draw(game, 1.0, 16 * t, View(joystick=True))
+    assert len(renderer._joystick_sprites) == 1
+    renderer.pad_size = "large"
+    renderer.draw(game, 1.0, 64, View(joystick=True))
+    assert len(renderer._joystick_sprites) == 2

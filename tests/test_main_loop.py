@@ -6,7 +6,7 @@ import pygame
 import pytest
 
 from snake import constants as c
-from snake import menu
+from snake import menu, touch
 from snake.app import App
 from snake.game import Direction, Status
 from snake.settings import Difficulty
@@ -1267,3 +1267,224 @@ def test_changing_the_frame_rate_applies_at_once(app):
     app.handle(key(pygame.K_RETURN))
     app.handle(key(pygame.K_LEFT))  # Frame rate: Half
     assert app.settings.frame_rate == "half" and app._frame_divisor == 2
+
+
+# --- WASD ----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("letter", "arrow", "direction"),
+    [
+        (pygame.K_w, pygame.K_UP, Direction.UP),
+        (pygame.K_s, pygame.K_DOWN, Direction.DOWN),
+    ],
+)
+def test_wasd_steers_like_the_arrow_keys(letter, arrow, direction):
+    for pressed in (letter, arrow):
+        app = App()
+        app.handle(key(pygame.K_RETURN))
+        app.handle(key(pressed))
+        assert queued(app) == [direction]
+
+
+def test_each_of_wasd_is_one_way():
+    app = App()
+    app.handle(key(pygame.K_RETURN))
+    for pressed, expected in (
+        (pygame.K_w, [Direction.UP]),
+        (pygame.K_a, [Direction.UP, Direction.LEFT]),
+    ):
+        app.handle(key(pressed))
+        assert queued(app) == expected
+    other = App()
+    other.handle(key(pygame.K_RETURN))
+    other.handle(key(pygame.K_w))
+    other.update(INTERVAL)
+    other.handle(key(pygame.K_d))
+    assert queued(other) == [Direction.RIGHT]
+
+
+def test_w_and_s_move_the_highlight_in_the_menus_and_a_and_d_change_a_value(app):
+    app.handle(key(pygame.K_s))
+    assert app.selected == 1
+    app.handle(key(pygame.K_w))
+    assert app.selected == 0
+    app.handle(key(pygame.K_s))
+    app.handle(key(pygame.K_RETURN))  # Settings; the first row is the difficulty
+    assert app.page.value == "settings" and app.selected == 0
+    app.handle(key(pygame.K_d))
+    assert app.settings.difficulty is Difficulty.HARD
+    app.handle(key(pygame.K_a))
+    assert app.settings.difficulty is Difficulty.REGULAR
+    app.handle(key(pygame.K_s))
+    assert app.selected == 1
+
+
+# --- the virtual joystick ---------------------------------------------------------------------
+
+
+def stick_geometry(app):
+    size = c.DPAD_SIZES[app.settings.pad_size]
+    centre = touch.joystick_centre(c.SCREEN_SIZE, app.settings.pad_side, size)
+    return centre, touch.joystick_radius(size)
+
+
+def pull(app, dx, dy):
+    """Put a thumb on the stick, if it is not already, and drag it by (dx, dy) from the middle."""
+    (cx, cy), _ = stick_geometry(app)
+    if not app._stick.active:
+        app.handle(press((round(cx), round(cy))))
+    app.handle(drag((round(cx + dx), round(cy + dy))))
+
+
+def test_the_joystick_shows_only_while_playing_and_only_in_joystick_mode(app):
+    app.settings.touch = "joystick"
+    assert not app.view().joystick  # on the title
+    app.handle(key(pygame.K_RETURN))
+    assert app.view().joystick and app.view().stick is None
+    app.game.pause()
+    assert not app.view().joystick
+    app.game.resume()
+    app.settings.touch = "swipe"
+    assert not app.view().joystick
+
+
+def test_pulling_the_stick_a_way_steers_that_way(started):
+    started.settings.touch = "joystick"
+    pull(started, 0, -60)
+    assert queued(started) == [Direction.UP]
+
+
+def test_a_stick_pulled_only_a_little_points_nowhere(started):
+    started.settings.touch = "joystick"
+    pull(started, 0, -8)
+    assert queued(started) == []
+    assert started.view().stick is not None  # the knob follows the thumb all the same
+
+
+def test_the_stick_turns_again_when_moved_to_another_way(started):
+    started.settings.touch = "joystick"
+    pull(started, 0, -60)
+    pull(started, -60, 0)
+    assert queued(started) == [Direction.UP, Direction.LEFT]
+
+
+def test_a_stick_held_over_keeps_asking_so_a_turn_the_game_could_not_take_yet_is_not_lost(started):
+    started.settings.touch = "joystick"
+    started.handle(key(pygame.K_UP))
+    started.handle(key(pygame.K_LEFT))  # two turns waiting: the most it holds
+    pull(started, 0, 60)  # down, from left: allowed, but there is no room yet
+    assert queued(started) == [Direction.UP, Direction.LEFT]
+    started.update(INTERVAL)
+    started.update(INTERVAL)
+    assert queued(started) == [Direction.DOWN]
+
+
+def test_letting_go_stops_the_stick_steering(started):
+    started.settings.touch = "joystick"
+    pull(started, 0, -60)
+    started.handle(lift(MIDDLE))
+    assert started.view().stick is None and not started._stick.active
+    started.update(INTERVAL)
+    started.update(INTERVAL)
+    assert queued(started) == []  # the one turn it made was taken, and it asked for no more
+    assert started.game.direction is Direction.UP
+
+
+def test_a_press_away_from_the_stick_does_nothing(started):
+    started.settings.touch = "joystick"
+    started.handle(press((60, 100)))
+    started.handle(drag((60, 20)))
+    assert queued(started) == [] and started.view().stick is None
+
+
+@pytest.mark.parametrize("side", touch.PAD_SIDES)
+@pytest.mark.parametrize("size", touch.PAD_SIZES)
+def test_the_stick_sits_where_the_side_and_size_say(started, side, size):
+    started.settings.touch = "joystick"
+    started.settings.pad_side, started.settings.pad_size = side, size
+    started._apply_settings()
+    other = "left" if side == "right" else "right"
+    (cx, cy), _ = stick_geometry(started)
+    started.handle(press((round(cx), round(cy))))
+    assert started._stick.active
+    started.handle(lift((0, 0)))
+    far = touch.joystick_centre(c.SCREEN_SIZE, other, c.DPAD_SIZES[size])
+    started.handle(press((round(far[0]), round(far[1]))))
+    assert not started._stick.active
+
+
+def test_the_knob_cannot_be_pulled_further_than_its_travel(started):
+    started.settings.touch = "joystick"
+    pull(started, 500, 0)
+    dx, dy = started.view().stick
+    _, radius = stick_geometry(started)
+    assert dx == pytest.approx(radius * c.JOYSTICK_TRAVEL) and dy == 0
+
+
+@pytest.mark.parametrize("mode", ["swipe", "buttons", "off"])
+def test_the_stick_is_not_picked_up_in_other_modes(started, mode):
+    started.settings.touch = mode
+    (cx, cy), _ = stick_geometry(started)
+    started.handle(press((round(cx), round(cy))))
+    assert not started._stick.active and started.view().stick is None
+
+
+def test_a_swipe_elsewhere_does_not_steer_in_joystick_mode(started):
+    started.settings.touch = "joystick"
+    swipe(started, MIDDLE, (300, 240))
+    assert queued(started) == []
+
+
+def test_the_title_tells_a_joystick_player_how_to_steer(app):
+    app.settings.touch = "joystick"
+    assert app.panel().note == "Use the stick to steer"
+
+
+# --- a swipe that starts outside the canvas (the page passes it on) ---------------------------
+
+
+class FakePage:
+    """Stands in for the browser's window: remembers what the game told it."""
+
+    def __init__(self):
+        self.told = []
+
+    def swipe_anywhere(self, on):
+        self.told.append(on)
+
+
+def test_the_page_is_told_when_a_swipe_outside_the_canvas_should_steer():
+    page = FakePage()
+    app = App(window=page)
+    app.settings.touch = "swipe"
+    app.update(16)
+    assert page.told == []  # on the title, nothing to steer
+    app.handle(key(pygame.K_RETURN))
+    app.update(16)
+    app.update(16)
+    assert page.told == [True]  # once, not every frame
+    app.game.pause()
+    app.update(16)
+    assert page.told == [True, False]
+
+
+@pytest.mark.parametrize("mode", ["buttons", "joystick", "off"])
+def test_the_page_is_not_told_to_pass_swipes_on_in_other_modes(mode):
+    page = FakePage()
+    app = App(window=page)
+    app.settings.touch = mode
+    app.handle(key(pygame.K_RETURN))
+    app.update(16)
+    assert page.told == []
+
+
+def test_a_page_that_cannot_be_told_is_fine():
+    class Broken:
+        def swipe_anywhere(self, on):
+            raise RuntimeError("no such thing")
+
+    app = App(window=Broken())
+    app.settings.touch = "swipe"
+    app.handle(key(pygame.K_RETURN))
+    app.update(16)  # no error

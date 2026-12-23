@@ -24,8 +24,14 @@ from snake.motion import (
     trim_path,
 )
 from snake.particles import Particles
-from snake.sprites import make_apple, make_blob_shadow, make_board, make_dpad_buttons
-from snake.touch import dpad_buttons
+from snake.sprites import (
+    make_apple,
+    make_blob_shadow,
+    make_board,
+    make_dpad_buttons,
+    make_joystick,
+)
+from snake.touch import dpad_buttons, joystick_centre
 from snake.ui import Fonts, draw_menu_button, draw_panel, draw_text
 
 Layers = list[tuple[float, float, c.Colour]]
@@ -78,6 +84,7 @@ class Renderer:
         self.pad_side = "right"  # where the on-screen arrows are, and how big; the app sets these
         self.pad_size = "medium"
         self._dpad_sprites: dict[int, dict] = {}  # made once for each size that is used
+        self._joystick_sprites: dict[int, tuple] = {}  # the same for the joystick
         self.fonts = Fonts()
         self.board_rect = pygame.Rect(*c.BOARD_ORIGIN, c.BOARD_WIDTH, c.BOARD_HEIGHT)
 
@@ -138,6 +145,7 @@ class Renderer:
         self._draw_snake(game, progress)
         self._draw_particles()
         self._draw_dpad(view)
+        self._draw_joystick(view)
         if game.paused:
             self._dim()
         self._draw_countdown(view)
@@ -257,6 +265,20 @@ class Renderer:
         for direction, (x, y, _, _) in self.dpad_rects.items():
             at_rest, pressed = sprites[direction]
             self.screen.blit(pressed if direction is view.dpad_pressed else at_rest, (x, y))
+
+    def _draw_joystick(self, view: View) -> None:
+        """The virtual joystick, over the board: the base, and the knob pulled by the thumb."""
+        if not view.joystick:
+            return
+        size = c.DPAD_SIZES[self.pad_size]
+        if size not in self._joystick_sprites:
+            self._joystick_sprites[size] = make_joystick(size)
+        base, rest, held = self._joystick_sprites[size]
+        cx, cy = joystick_centre(c.SCREEN_SIZE, self.pad_side, size)
+        self.screen.blit(base, base.get_rect(center=(round(cx), round(cy))))
+        dx, dy = view.stick if view.stick is not None else (0, 0)
+        knob = rest if view.stick is None else held
+        self.screen.blit(knob, knob.get_rect(center=(round(cx + dx), round(cy + dy))))
 
     def _draw_stats(self, view: View) -> None:
         """The frame-rate readout, small, in the frame below the board."""

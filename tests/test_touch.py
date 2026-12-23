@@ -211,3 +211,107 @@ def test_a_more_sensitive_swipe_turns_after_a_shorter_drag():
         tracker.press(drag[0])
         results[feel] = tracker.move(drag[1])
     assert results == {"low": None, "medium": None, "high": Direction.RIGHT}
+
+
+# --- the joystick --------------------------------------------------------------------------
+
+
+def stick(size=c.DPAD_BUTTON, side="right"):
+    centre = touch.joystick_centre(SCREEN, side, size)
+    return touch.Joystick(), centre, touch.joystick_radius(size)
+
+
+def held(size=c.DPAD_BUTTON):
+    joystick, centre, radius = stick(size)
+    assert joystick.press(centre, centre, radius)
+    return joystick, centre, radius
+
+
+@pytest.mark.parametrize(
+    ("offset", "expected"),
+    [
+        ((60, 0), Direction.RIGHT),
+        ((-60, 0), Direction.LEFT),
+        ((0, 60), Direction.DOWN),
+        ((0, -60), Direction.UP),
+        ((60, 20), Direction.RIGHT),
+        ((-15, -55), Direction.UP),
+    ],
+)
+def test_the_stick_points_the_way_it_is_pulled(offset, expected):
+    joystick, (cx, cy), _ = held()
+    assert joystick.move((cx + offset[0], cy + offset[1])) is expected
+    assert joystick.direction is expected
+
+
+def test_a_stick_near_the_middle_points_nowhere_and_coming_back_clears_it():
+    joystick, (cx, cy), radius = held()
+    assert joystick.move((cx + radius * c.JOYSTICK_DEADZONE * 0.5, cy)) is None
+    assert joystick.direction is None
+    joystick.move((cx + 60, cy))
+    assert joystick.direction is Direction.RIGHT
+    assert joystick.move((cx, cy)) is None  # back in the middle: no new turn to make
+    assert joystick.direction is None
+
+
+def test_move_only_reports_a_change_of_way():
+    joystick, (cx, cy), _ = held()
+    assert joystick.move((cx + 60, cy)) is Direction.RIGHT
+    assert joystick.move((cx + 70, cy + 5)) is None  # still right
+    assert joystick.move((cx, cy - 60)) is Direction.UP
+
+
+def test_a_diagonal_keeps_its_way_until_one_axis_wins():
+    joystick, (cx, cy), _ = held()
+    joystick.move((cx + 60, cy))
+    assert joystick.move((cx + 50, cy - 50)) is None  # too diagonal to say
+    assert joystick.direction is Direction.RIGHT
+    assert joystick.move((cx + 20, cy - 60)) is Direction.UP
+
+
+def test_the_knob_is_pulled_no_further_than_its_travel_and_the_same_way():
+    joystick, (cx, cy), radius = held()
+    joystick.move((cx + 300, cy + 300))
+    dx, dy = joystick.offset
+    assert (dx * dx + dy * dy) ** 0.5 == pytest.approx(radius * c.JOYSTICK_TRAVEL)
+    assert dx == pytest.approx(dy)
+    joystick.move((cx + 10, cy))
+    assert joystick.offset == (10, 0)  # inside its travel: just where the finger is
+
+
+def test_a_press_has_to_be_on_the_stick_and_a_release_lets_go():
+    joystick, (cx, cy), radius = stick()
+    assert not joystick.press((cx - 3 * radius, cy), (cx, cy), radius)
+    assert not joystick.active and joystick.move((cx + 60, cy)) is None
+    assert joystick.press((cx + radius * 1.1, cy), (cx, cy), radius)  # generous at the rim
+    joystick.move((cx + 60, cy))
+    joystick.release()
+    assert not joystick.active and joystick.direction is None and joystick.offset == (0, 0)
+
+
+@pytest.mark.parametrize("side", touch.PAD_SIDES)
+@pytest.mark.parametrize("size", c.DPAD_SIZES.values())
+def test_the_whole_base_is_inside_the_window_and_clear_of_the_menu_button(side, size):
+    cx, cy = touch.joystick_centre(SCREEN, side, size)
+    r = touch.joystick_radius(size)
+    assert cx - r >= 0 and cx + r <= SCREEN[0] and cy - r >= 0 and cy + r <= SCREEN[1]
+    left, top, width, height = c.MENU_BUTTON
+    assert cy - r > top + height
+
+
+def test_the_joystick_is_a_choice_before_off_and_has_a_label():
+    assert touch.MODES.index("joystick") < touch.MODES.index("off")
+    assert touch.LABELS["joystick"] == "Joystick"
+    assert touch.resolve("joystick", touch_seen=False) == "joystick"
+
+
+def test_the_page_is_told_and_a_page_that_cannot_be_told_is_ignored():
+    told = []
+
+    class Page:
+        def swipe_anywhere(self, on):
+            told.append(on)
+
+    touch.swipe_anywhere(Page(), True)
+    assert told == [True]
+    touch.swipe_anywhere(object(), True)  # no such method: no error

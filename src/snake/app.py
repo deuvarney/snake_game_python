@@ -18,15 +18,31 @@ from snake.render import Renderer
 from snake.settings import Settings, load_settings, save_settings
 from snake.stats import FrameStats
 from snake.storage import BrowserStore, FileStore, in_browser
-from snake.touch import SwipeTracker, coarse_pointer, dpad_hit
+from snake.touch import (
+    Joystick,
+    SwipeTracker,
+    coarse_pointer,
+    dpad_hit,
+    joystick_centre,
+    joystick_radius,
+)
 from snake.ui import panel_layout
 
+# The arrow keys and WASD do the same everywhere: steer, and move about the menus.
 KEY_DIRECTIONS = {
     pygame.K_UP: Direction.UP,
+    pygame.K_w: Direction.UP,
     pygame.K_DOWN: Direction.DOWN,
+    pygame.K_s: Direction.DOWN,
     pygame.K_LEFT: Direction.LEFT,
+    pygame.K_a: Direction.LEFT,
     pygame.K_RIGHT: Direction.RIGHT,
+    pygame.K_d: Direction.RIGHT,
 }
+UP_KEYS = (pygame.K_UP, pygame.K_w)
+DOWN_KEYS = (pygame.K_DOWN, pygame.K_s)
+LEFT_KEYS = (pygame.K_LEFT, pygame.K_a)
+RIGHT_KEYS = (pygame.K_RIGHT, pygame.K_d)
 PAUSE_KEYS = (pygame.K_ESCAPE, pygame.K_p)
 SELECT_KEYS = (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE)
 
@@ -40,9 +56,11 @@ class Page(Enum):
 
 
 class App:
-    def __init__(self, sound: bool = True, store=None):
+    def __init__(self, sound: bool = True, store=None, window=None):
         """sound=False skips the mixer. store is where settings are kept (see storage.py); None
-        keeps none (tests use that so they never touch a player's real settings)."""
+        keeps none (tests use that so they never touch a player's real settings). window is the
+        browser page's `window`, which is told when a swipe outside the canvas should steer; by
+        default the real one in a browser, and none on the desktop."""
         pygame.init()
         pygame.display.set_caption(c.CAPTION)
         self.clock = pygame.time.Clock()
@@ -55,8 +73,11 @@ class App:
         self.store = store
         self.settings: Settings = load_settings(store)
         self.audio = Audio(enabled=sound)
+        self._window = window if window is not None else browser_window()
+        self._anywhere = False  # whether the page was last told a swipe outside the canvas steers
         self.touch_seen = touch_device()  # a touch has happened, or the browser says it is a phone
         self._swipe = SwipeTracker()
+        self._stick = Joystick()
         self._frame_divisor = 1  # draw every this many refreshes (the frame-rate setting)
         self._pad_pressed: Direction | None = None  # the on-screen arrow a finger is on
         self.stats = FrameStats()  # for the readout under the board (Settings > Graphics, or F3)
@@ -107,6 +128,7 @@ class App:
 
     def update(self, dt_ms: int) -> None:
         """Advance time, making a move each time a full interval has passed."""
+        self._tell_page()
         if self.countdown_ms is not None:
             self.countdown_ms -= dt_ms
             if self.countdown_ms <= 0:
@@ -116,6 +138,7 @@ class App:
             return
         if not self.game.running:
             return
+        self._hold_stick()
         self.elapsed_ms += dt_ms
         while self.elapsed_ms >= self.interval_ms and self.game.running:
             self.game.step()
@@ -133,7 +156,7 @@ class App:
 
     @property
     def touch_mode(self) -> str:
-        """How steering by touch is set up now: "swipe", "buttons" or "off"."""
+        """How steering by touch is set up now: "swipe", "buttons", "joystick" or "off"."""
         return touch.resolve(self.settings.touch, self.touch_seen)
 
     def panel(self) -> Panel | None:
@@ -158,6 +181,8 @@ class App:
             self.stats.text(len(self.game.snake)) if self.settings.show_fps else None,
             dpad=self._steering_by_touch("buttons"),
             dpad_pressed=self._pad_pressed,
+            joystick=self._steering_by_touch("joystick"),
+            stick=self._stick.offset if self._stick.active else None,
         )
 
     @property
@@ -213,6 +238,7 @@ class App:
             return
         if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
             self._swipe.release()
+            self._stick.release()
             self._pad_pressed = None
             return
         if event.type != pygame.KEYDOWN:
@@ -267,7 +293,32 @@ class App:
                 self._pad_pressed = direction
                 self.game.steer(direction)
                 return True
+        if self._steering_by_touch("joystick"):
+            size = c.DPAD_SIZES[self.settings.pad_size]
+            centre = joystick_centre(c.SCREEN_SIZE, self.settings.pad_side, size)
+            if self._stick.press(pos, centre, joystick_radius(size)):
+                self._steer_stick(self._stick.move(pos))
+                return True
         return False
+
+    def _tell_page(self) -> None:
+        """Let the page know when a swipe that starts outside the canvas should steer (only
+        while a swipe would steer), so it can pass such a drag on to the game."""
+        anywhere = self._steering_by_touch("swipe")
+        if anywhere != self._anywhere:
+            self._anywhere = anywhere
+            if self._window is not None:
+                touch.swipe_anywhere(self._window, anywhere)
+
+    def _steer_stick(self, direction: Direction | None) -> None:
+        if direction is not None:
+            self.game.steer(direction)
+
+    def _hold_stick(self) -> None:
+        """A stick held over keeps asking for its turn, like a held key, so a turn the game could
+        not take yet (two are already waiting) is not lost."""
+        if self._stick.direction is not None:
+            self.game.steer(self._stick.direction)
 
     def _touch_drag(self, pos: tuple[int, int]) -> bool:
         """A finger moving while pressed: a swipe turn, or sliding onto another arrow."""
@@ -275,6 +326,9 @@ class App:
             direction = self._swipe.move(pos)
             if direction is not None:
                 self.game.steer(direction)
+            return True
+        if self._stick.active:
+            self._steer_stick(self._stick.move(pos))
             return True
         if self._pad_pressed is not None:
             direction = self._dpad_hit(pos)
@@ -346,9 +400,9 @@ class App:
         panel = menu.game_panel(self.game.status, self.selected, self.game.score)
         if self.game.paused and key in PAUSE_KEYS:
             self._choose(menu.RESUME)
-        elif key == pygame.K_UP:
+        elif key in UP_KEYS:
             self.selected = menu.move_selection(self.selected, -1, len(panel.rows))
-        elif key == pygame.K_DOWN:
+        elif key in DOWN_KEYS:
             self.selected = menu.move_selection(self.selected, +1, len(panel.rows))
         elif key in SELECT_KEYS:
             self._choose(panel.rows[self.selected].id)
@@ -381,12 +435,12 @@ class App:
         rows = self._page_rows()
         current = rows[self.selected]
         not_a_choice = (menu.BACK, *menu.OPENS)  # rows that go somewhere rather than change
-        if key in (pygame.K_UP, pygame.K_DOWN):
+        if key in UP_KEYS + DOWN_KEYS:
             self.selected = menu.move_selection(
-                self.selected, -1 if key == pygame.K_UP else +1, len(rows)
+                self.selected, -1 if key in UP_KEYS else +1, len(rows)
             )
-        elif key in (pygame.K_LEFT, pygame.K_RIGHT) and current not in not_a_choice:
-            self._change_setting(current, -1 if key == pygame.K_LEFT else +1)
+        elif key in LEFT_KEYS + RIGHT_KEYS and current not in not_a_choice:
+            self._change_setting(current, -1 if key in LEFT_KEYS else +1)
         elif key in SELECT_KEYS:
             if current == menu.BACK:
                 self._leave_settings()
@@ -436,6 +490,15 @@ class App:
             save_settings(self.settings, self.store)
         except OSError:
             pass  # settings still apply for this session; there is just nowhere to keep them
+
+
+def browser_window():
+    """The browser page's `window` when running in one, else None."""
+    if not in_browser():
+        return None
+    import platform
+
+    return platform.window
 
 
 def touch_device() -> bool:

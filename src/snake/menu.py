@@ -54,6 +54,8 @@ class View:
     stats: str | None = None  # the frame-rate readout, when it is turned on
     dpad: bool = False  # draw the on-screen arrows
     dpad_pressed: Direction | None = None  # the arrow a finger is on
+    joystick: bool = False  # draw the virtual joystick
+    stick: tuple[float, float] | None = None  # where its knob is, from the middle, while held
 
 
 MOVE = (("UP", "DOWN"), "Move")
@@ -65,7 +67,11 @@ PAUSE_HINT = (("P",), "Pause")
 SOUND_HINT = (("M",), "Sound")
 
 
-TOUCH_NOTES = {"swipe": "Swipe to steer", "buttons": "Use the arrows to steer"}
+TOUCH_NOTES = {
+    "swipe": "Swipe to steer",
+    "buttons": "Use the arrows to steer",
+    "joystick": "Use the stick to steer",
+}
 
 
 def move_selection(selected: int, step: int, count: int) -> int:
@@ -231,11 +237,11 @@ TOUCH_NOTE = "Auto swipes once a touch screen is detected."
 
 
 def touch_panel(settings: Settings, selected: int = 0) -> Panel:
-    """Touch controls: how to steer, and where the arrows go and how big they are."""
+    """Touch controls: how to steer, and where the arrows or joystick go and how big they are."""
     rows = [
         _choice("touch", "Controls", touch.MODES, settings.touch, touch.LABELS),
-        _choice("pad_side", "Button side", touch.PAD_SIDES, settings.pad_side),
-        _choice("pad_size", "Button size", touch.PAD_SIZES, settings.pad_size),
+        _choice("pad_side", "Control side", touch.PAD_SIDES, settings.pad_side),
+        _choice("pad_size", "Control size", touch.PAD_SIZES, settings.pad_size),
         _choice("swipe_feel", "Swipe sensitivity", touch.SWIPE_FEELS, settings.swipe_feel),
         Row(BACK, "Back"),
     ]
