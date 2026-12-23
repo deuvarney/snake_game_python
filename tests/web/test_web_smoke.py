@@ -243,6 +243,19 @@ def snake_height(image):
     return sum(ys) / len(ys)
 
 
+def on_title(page, image, box, row):
+    """Whether the title's highlighted "Play" row is still there: a plain spot at the left end of
+    its green fill (clear of the text), which is teal board once the game has started."""
+    dpr = (
+        image.get_width() / page.viewport_size["width"]
+    )  # a phone's screenshot is in device pixels
+    scale = box["width"] / WIDTH
+    x = (box["x"] + (row.left + 14) * scale) * dpr
+    y = (box["y"] + row.centery * scale) * dpr
+    colour = image.get_at((round(x), round(y)))
+    return colour.g > colour.b + 40  # the row's fill is green; the board's tiles are teal
+
+
 def test_a_swipe_that_starts_outside_the_canvas_steers_on_a_phone(site, tmp_path):
     """Held upright, a phone shows the game as a strip with page above and below it. A swipe that
     starts in that page is passed on to the game (see web/page.tmpl). The snake starts heading
@@ -288,9 +301,16 @@ def test_a_swipe_that_starts_outside_the_canvas_steers_on_a_phone(site, tmp_path
             game_panel(Status.READY, touch_mode="swipe"),
             pygame.Rect(c.BOARD_ORIGIN, (c.BOARD_WIDTH, c.BOARD_HEIGHT)),
         )
-        send("touchStart", [inside(title.rows[0].center)])  # Play
-        send("touchEnd", [])
-        page.wait_for_timeout(150)
+        # Tap Play. The first tap after loading can land before the game is listening, so tap
+        # again until the title has gone (a second tap on a game that has started only steers).
+        for _attempt in range(5):
+            send("touchStart", [inside(title.rows[0].center)])  # Play
+            send("touchEnd", [])
+            page.wait_for_timeout(400)
+            if not on_title(page, pixels(page, tmp_path / "play.png"), box, title.rows[0]):
+                break
+        else:
+            raise AssertionError("tapping Play did not start the game\n" + "\n".join(console))
         before = snake_height(pixels(page, tmp_path / "before.png"))
 
         x, top = box["x"] + box["width"] / 2, box["y"] / 2  # in the page above the canvas

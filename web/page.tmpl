@@ -758,13 +758,18 @@ frameborder="1"
     </script>
 
     <script type="application/javascript">
-    // Once the game is running, tell the service worker (sw.js) which of pygbag's runtime files
+    // Some seconds after the game is running, tell the service worker (sw.js) which of pygbag's runtime files
     // this visit used, so it keeps them and the game can be played offline. On the first visit
     // they were all fetched before the worker was in charge, so it could not have seen them.
     (function () {
         if (!("serviceWorker" in navigator)) return;
+        // Not at once: the first seconds of play are for the game, not for a 23 MB download.
+        const WAIT_MS = 8000;
+        let goneAt = null;
         const timer = setInterval(async function () {
             if (document.getElementById("splash")) return;   // still loading
+            if (goneAt === null) goneAt = Date.now();
+            if (Date.now() - goneAt < WAIT_MS) return;
             clearInterval(timer);
             try {
                 const registration = await navigator.serviceWorker.ready;
