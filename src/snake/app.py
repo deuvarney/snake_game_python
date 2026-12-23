@@ -61,6 +61,7 @@ class App:
         keeps none (tests use that so they never touch a player's real settings). window is the
         browser page's `window`, which is told when a swipe outside the canvas should steer; by
         default the real one in a browser, and none on the desktop."""
+        Audio.prepare(in_browser())
         pygame.init()
         pygame.display.set_caption(c.CAPTION)
         self.clock = pygame.time.Clock()

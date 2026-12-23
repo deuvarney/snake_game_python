@@ -4,6 +4,7 @@ import random
 
 import pygame
 
+from snake import constants as c
 from snake import synth
 from snake.game import Event
 from snake.settings import Settings
@@ -39,6 +40,13 @@ class Audio:
         except pygame.error:
             self.sounds = {}  # no audio device, say: play without sound
             self._volumes = {}
+
+    @staticmethod
+    def prepare(in_browser: bool) -> None:
+        """Choose the mixer's buffer. Call before pygame.init(), which starts the mixer: the settings
+        only apply to a mixer that is not running yet, and re-opening a running one stalls the browser."""
+        if in_browser:
+            pygame.mixer.pre_init(buffer=c.WEB_MIXER_BUFFER)
 
     @staticmethod
     def _open_mixer() -> tuple[int, int] | None:

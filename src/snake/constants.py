@@ -24,6 +24,14 @@ FPS = 60
 # Rules
 START_POSITION = (6, 4)
 
+# Sound
+# The mixer's buffer, in samples, in a browser. There the sound is mixed on the thread that draws, so a
+# frame that runs long starves a small buffer and the sound crackles. pygame's default of 512 is 11 ms at
+# the browser's 48 kHz; measured in headless Chromium, its callbacks came up to 35 ms apart on a slowed
+# CPU, while 2048 (43 ms) kept up. The cost is a sound that starts up to 43 ms late. The desktop keeps
+# pygame's default, whose mixing runs on its own thread.
+WEB_MIXER_BUFFER = 2048
+
 # Drawing the snake
 BODY_RADIUS = 20  # pixels
 HEAD_RADIUS = 22
