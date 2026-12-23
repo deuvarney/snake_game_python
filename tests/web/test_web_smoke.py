@@ -22,6 +22,7 @@ import pytest
 
 from snake import constants as c
 from snake.game import Status
+from snake.layout import cell_rects
 from snake.menu import OPEN_TOUCH, SETTINGS_ROWS, game_panel, settings_panel, touch_panel
 from snake.settings import Settings
 from snake.ui import Fonts, panel_layout
@@ -243,19 +244,6 @@ def snake_height(image):
     return sum(ys) / len(ys)
 
 
-def on_title(page, image, box, row):
-    """Whether the title's highlighted "Play" row is still there: a plain spot at the left end of
-    its green fill (clear of the text), which is teal board once the game has started."""
-    dpr = (
-        image.get_width() / page.viewport_size["width"]
-    )  # a phone's screenshot is in device pixels
-    scale = box["width"] / WIDTH
-    x = (box["x"] + (row.left + 14) * scale) * dpr
-    y = (box["y"] + row.centery * scale) * dpr
-    colour = image.get_at((round(x), round(y)))
-    return colour.g > colour.b + 40  # the row's fill is green; the board's tiles are teal
-
-
 def test_a_swipe_that_starts_outside_the_canvas_steers_on_a_phone(site, tmp_path):
     """Held upright, a phone shows the game as a strip with page above and below it. A swipe that
     starts in that page is passed on to the game (see web/page.tmpl). The snake starts heading
@@ -301,26 +289,29 @@ def test_a_swipe_that_starts_outside_the_canvas_steers_on_a_phone(site, tmp_path
             game_panel(Status.READY, touch_mode="swipe"),
             pygame.Rect(c.BOARD_ORIGIN, (c.BOARD_WIDTH, c.BOARD_HEIGHT)),
         )
-        # Tap Play. The first tap after loading can land before the game is listening, so tap
-        # again until the title has gone (a second tap on a game that has started only steers).
-        for _attempt in range(5):
-            send("touchStart", [inside(title.rows[0].center)])  # Play
-            send("touchEnd", [])
-            page.wait_for_timeout(400)
-            if not on_title(page, pixels(page, tmp_path / "play.png"), box, title.rows[0]):
-                break
-        else:
-            raise AssertionError("tapping Play did not start the game\n" + "\n".join(console))
-        before = snake_height(pixels(page, tmp_path / "before.png"))
-
+        # Play, then swipe at once: the snake runs into the wall in about two seconds, and a phone
+        # screenshot takes a good fraction of one on a slow machine, so nothing is taken between.
+        send("touchStart", [inside(title.rows[0].center)])
+        send("touchEnd", [])
         x, top = box["x"] + box["width"] / 2, box["y"] / 2  # in the page above the canvas
         send("touchStart", [(x, top)])
         for step in range(1, 7):
             send("touchMove", [(x, top + 14 * step)])
         send("touchEnd", [])
-        page.wait_for_timeout(700)
-        after = snake_height(pixels(page, tmp_path / "after.png"))
-        assert after > before + 8, f"the snake did not turn down ({before:.0f} -> {after:.0f})"
+        page.wait_for_timeout(500)
+        image = pixels(page, tmp_path / "after.png")
+        # The snake starts level, in row 4, heading right. If it had turned down its green is
+        # lower on average than that row; if the swipe had not got through it would not be.
+        dpr = (
+            image.get_width() / page.viewport_size["width"]
+        )  # a phone's screenshot is in device pixels
+        row = cell_rects(c.COLUMNS, c.ROWS, c.CELL_SIZE, c.GAP, c.BOARD_ORIGIN)[c.START_POSITION[1]]
+        _, top_of_cell, _, cell_height = row[c.START_POSITION[0]]
+        level = (box["y"] + (top_of_cell + cell_height / 2) * scale) * dpr
+        height = snake_height(image)
+        assert height > level + 10, (
+            f"the snake did not turn down (at {height:.0f}, level is {level:.0f})"
+        )
         assert not [line for line in console if "Traceback" in line], "\n".join(console)
         browser.close()
 
