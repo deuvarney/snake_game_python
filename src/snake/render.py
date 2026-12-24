@@ -443,7 +443,7 @@ class Renderer:
         self._draw_marks(layer, path, origin)
 
         # The face: which way the head points and where the food is from it.
-        fallback = tuple(float(v) for v in game.direction.value)
+        fallback = (float(game.direction.value[0]), float(game.direction.value[1]))
         facing = heading(path, fallback)
         to_food = None
         if game.food is not None:

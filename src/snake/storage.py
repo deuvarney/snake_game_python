@@ -35,7 +35,7 @@ class BrowserStore:
         import platform  # the browser's module in pygbag
 
         try:
-            value = platform.window.localStorage.getItem(self.key)
+            value = platform.window.localStorage.getItem(self.key)  # ty: ignore[missing-attribute]
         except Exception:  # storage can be switched off, and then JavaScript throws
             return None
         return None if value is None else str(value)
@@ -44,7 +44,7 @@ class BrowserStore:
         import platform
 
         try:
-            platform.window.localStorage.setItem(self.key, text)
+            platform.window.localStorage.setItem(self.key, text)  # ty: ignore[missing-attribute]
         except Exception as error:  # full or switched off: say so the way the app expects
             raise OSError(str(error)) from error
 

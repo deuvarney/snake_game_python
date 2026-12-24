@@ -383,7 +383,9 @@ class App:
             else:
                 self._change_setting(name, arrow or +1, wrap=not arrow)
         else:
-            self._choose(menu.game_panel(self.game.status, index, self.game.score).rows[index].id)
+            panel = menu.game_panel(self.game.status, index, self.game.score)
+            if panel is not None:  # none while playing, when nothing is shown to click
+                self._choose(panel.rows[index].id)
 
     def _press_button(self) -> None:
         if self.counting_down:
@@ -399,6 +401,8 @@ class App:
     def _menu_key(self, key: int) -> None:
         """Keys on the title, pause and game-over panels."""
         panel = menu.game_panel(self.game.status, self.selected, self.game.score)
+        if panel is None:  # playing: no panel to move around
+            return
         if self.game.paused and key in PAUSE_KEYS:
             self._choose(menu.RESUME)
         elif key in UP_KEYS:
@@ -499,7 +503,7 @@ def browser_window():
         return None
     import platform
 
-    return platform.window
+    return platform.window  # ty: ignore[missing-attribute]  # only in pygbag's platform
 
 
 def touch_device() -> bool:
@@ -510,7 +514,7 @@ def touch_device() -> bool:
         return False
     import platform
 
-    return coarse_pointer(platform.window)
+    return coarse_pointer(platform.window)  # ty: ignore[missing-attribute]
 
 
 def settings_store():

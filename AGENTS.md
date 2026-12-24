@@ -9,12 +9,13 @@ uv run python src/main.py      # play
 uv run pytest                  # tests, headless (dummy SDL drivers)
 uv run ruff check .            # lint
 uv run ruff format .           # format
+uv run ty check                # types: src/ and tools/, as Python 3.12 (what the browser runs)
 uv add <package>               # add a dependency; commit uv.lock
 uv run --group web python tools/build_web.py   # web build into src/build/web
 uv run --group web pytest -m web               # builds it and plays it in a headless browser (needs network + `playwright install chromium`)
 ```
 
-CI (`.github/workflows/test.yml`) runs `ruff check`, `ruff format --check`, `pytest` and the web smoke test, with `--locked`. The `pages` workflow (`.github/workflows/pages.yml`) tests, builds and publishes the web version to GitHub Pages whenever `main` changes.
+CI (`.github/workflows/test.yml`) runs `ruff check`, `ruff format --check`, `ty check`, `pytest` and the web smoke test, with `--locked`. The `pages` workflow (`.github/workflows/pages.yml`) tests, builds and publishes the web version to GitHub Pages whenever `main` changes.
 
 ## Layout
 
