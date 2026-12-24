@@ -60,6 +60,27 @@ def test_the_page_links_the_manifest_and_registers_the_worker():
     assert (WEB / page.split('rel="apple-touch-icon" href="')[1].split('"')[0]).exists()
 
 
+def test_the_share_preview_points_at_a_picture_the_build_publishes(build_web):
+    """Link previews need absolute addresses, so the page names the published site; the picture
+    must be one the build copies, at the size previews expect."""
+    page = (WEB / "page.tmpl").read_text(encoding="utf-8")
+
+    def meta(name):
+        return re.search(rf'<meta (?:property|name)="{name}" content="([^"]+)"', page).group(1)
+
+    site = meta("og:url")
+    assert site.startswith("https://") and site.endswith("/")
+    assert f'<link rel="canonical" href="{site}">' in page
+    assert meta("twitter:card") == "summary_large_image"
+    assert meta("og:image").startswith(site)
+    name = meta("og:image").removeprefix(site)
+    assert name in build_web.APP_FILES
+    pygame.init()
+    assert pygame.image.load(str(WEB / name)).get_size() == (1200, 630)
+    assert (int(meta("og:image:width")), int(meta("og:image:height"))) == (1200, 630)
+    assert meta("og:image:alt")
+
+
 def test_the_page_template_has_no_braces_pygbag_would_try_to_fill_in():
     """The page is a template: a `{{` or `{%` that is not one of pygbag's would break the build."""
     page = (WEB / "page.tmpl").read_text(encoding="utf-8")

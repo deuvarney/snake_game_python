@@ -34,6 +34,7 @@ APP_FILES = [
     "icon-192.png",
     "icon-512.png",
     "icon-maskable-512.png",
+    "preview.png",  # the picture in a link preview (see web/page.tmpl)
 ]
 BUILD_PLACEHOLDER = "__BUILD__"
 

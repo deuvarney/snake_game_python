@@ -41,8 +41,8 @@ src/snake/render.py    drawing each frame
 src/snake/app.py       window, input handling, main loop, fixed-timestep clock
 src/snake/constants.py tuning values: sizes, timing, colours, text positions
 tests/                 conftest.py selects the dummy SDL drivers before pygame loads; tests/web/ is the browser smoke test (marker `web`, off by default)
-tools/                 build_web.py (the web build, then adds the app files and stamps the service worker), make_icon.py (draws the icons in web/)
-web/                   page.tmpl (the loading page pygbag fills in), manifest.webmanifest, sw.js (the service worker), icon.png and the app icons
+tools/                 build_web.py (the web build, then adds the app files and stamps the service worker), make_icon.py (draws the icons in web/), make_screenshots.py (draws docs/screenshots/ and web/preview.png from the real game)
+web/                   page.tmpl (the loading page pygbag fills in, with the share-preview tags), manifest.webmanifest, sw.js (the service worker), icon.png and the app icons, preview.png (the link-preview picture)
 .github/workflows/     test.yml, pages.yml
 docs/ROADMAP.md        what is built and what is planned
 ```
