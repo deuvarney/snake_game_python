@@ -6,6 +6,11 @@ A classic Snake game built with [pygame-ce](https://pyga.me/). Steer the snake a
 
 **[deuvarney.github.io/snake_game_python](https://deuvarney.github.io/snake_game_python/)** — nothing to install. It is the same game, built with [pygbag](https://github.com/pygame-web/pygbag) and published by GitHub Actions each time `main` changes. It works with the keyboard, a mouse or a touch screen, and keeps your settings in the browser.
 
+<p align="center">
+  <img src="docs/screenshots/playing.png" alt="A green snake winding across a teal board; its body swells where it has eaten, and a red apple waits ahead" width="49%">
+  <img src="docs/screenshots/title.png" alt="The title panel: Play and Settings over the board, with the snake's head below" width="49%">
+</p>
+
 ## Run it on your computer
 
 You need [uv](https://docs.astral.sh/uv/) (it installs the right Python for you).
@@ -51,6 +56,33 @@ A new difficulty applies from the next game, so changing it from the pause menu 
 - Hitting a wall or the snake's own body ends the game. The cell the tail is leaving is safe to enter.
 - Filling the board wins the game: the game is won when the snake, once it has digested everything it has eaten, would cover every cell.
 
+## How it works
+
+```mermaid
+flowchart LR
+    Input[keys, mouse, touch] --> App
+    App -->|steer, step| Game[game.py: the rules]
+    Game -->|snake, meals, status| Render[render.py]
+    App -->|panel and rows| Menu[menu.py]
+    Menu --> UI[ui.py]
+    Render --> Motion[motion.py, face.py, particles.py]
+    Render --> UI
+    Render --> Window[(the window or canvas)]
+    Game -->|events| App
+    App --> Audio[audio.py] --> Synth[synth.py: sounds made from maths]
+    App <--> Settings[settings.py] <--> Storage[storage.py: a file, or the browser's local storage]
+```
+
+`App` runs a fixed-timestep loop: the rules move the snake once per move interval, while drawing happens every frame and is told how far through the move it is, so the snake glides between cells. The rules, the movement maths, the face, the particles, the sounds, the settings and the menus' content are plain Python with no pygame in them and are unit-tested on their own; pygame is kept to the app loop, the renderer, the sprites, the menu drawing and the audio player.
+
+## Why it is built this way
+
+- **Rules apart from drawing.** `game.py` knows nothing about pixels, sound or timing, so the whole game can be tested without a window, and a test checks that those modules import without pygame.
+- **A fixed timestep, with no pygame timers.** Rules tick on a clock of their own and the frame rate only affects smoothness. It is also what lets the same loop run in the browser, where pygbag has no `set_timer`.
+- **Eating is slow on purpose.** A meal travels down the body and the snake grows when it reaches the tail, so the swelling you see is a rule, not decoration. It changes how a tight spot plays: the tail does not move while it holds a meal.
+- **Sounds made from maths.** Nothing to bundle or license, and it works the same everywhere; each sound fades in and out, because a sound that starts away from zero clicks.
+- **Measured, not guessed.** Drawing cost grows with the snake's length, and the desktop hides costs that the browser shows. The numbers behind the choices are in [AGENTS.md](AGENTS.md), and the frame-rate readout (`F3`) is there to check a real device.
+
 ## Development
 
 ```bash
@@ -58,6 +90,7 @@ uv run pytest                 # tests (headless; no window opens)
 uv run ruff check .           # lint
 uv run ruff format .          # format
 uv run ty check               # types
+uv run python tools/make_screenshots.py   # redraw docs/screenshots and web/preview.png
 ```
 
 ### The web version

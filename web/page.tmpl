@@ -191,8 +191,19 @@ function show_infobox() {
 
     <meta name="theme-color" content="#0b1d22">
     <meta name="description" content="Fake Snake: a snake game you can play in the browser. Four speeds, smooth movement, and a snake that digests its food.">
+    <!-- The share preview. Link previews need absolute addresses, so these name the published site;
+         change them if it moves. The picture is made by tools/make_screenshots.py. -->
+    <link rel="canonical" href="https://deuvarney.github.io/snake_game_python/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="{{cookiecutter.title}}">
     <meta property="og:title" content="{{cookiecutter.title}}">
-    <meta property="og:description" content="A snake game you can play in the browser.">
+    <meta property="og:description" content="A snake game you can play in the browser. Smooth movement, four speeds, and a snake that digests its food.">
+    <meta property="og:url" content="https://deuvarney.github.io/snake_game_python/">
+    <meta property="og:image" content="https://deuvarney.github.io/snake_game_python/preview.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="A green snake winding across a teal board towards a red apple.">
+    <meta name="twitter:card" content="summary_large_image">
     <link rel="icon" type="image/png" href="favicon.png">
     <link rel="apple-touch-icon" href="icon-192.png">
     <link rel="manifest" href="manifest.webmanifest">
