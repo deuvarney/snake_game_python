@@ -4,6 +4,8 @@ Positions are in window pixels. The browser reports a touch as mouse events (mar
 so the app feeds these from the mouse events and a swipe works the same with a mouse drag.
 """
 
+from typing import Any
+
 from snake import constants as c
 from snake.game import Direction
 
@@ -31,23 +33,23 @@ def resolve(choice: str, touch_seen: bool) -> str:
     return choice
 
 
-def coarse_pointer(window: object) -> bool:
+def coarse_pointer(window: Any) -> bool:
     """Whether a browser says its main pointer is a finger (a phone or tablet). Asked of the
     page's `window`; anything that goes wrong means no."""
     try:
-        return bool(window.navigator.maxTouchPoints) and bool(  # type: ignore[attr-defined]
-            window.matchMedia("(pointer: coarse)").matches  # type: ignore[attr-defined]
+        return bool(window.navigator.maxTouchPoints) and bool(
+            window.matchMedia("(pointer: coarse)").matches
         )
     except Exception:
         return False
 
 
-def swipe_anywhere(window: object, on: bool) -> None:
+def swipe_anywhere(window: Any, on: bool) -> None:
     """Tell the page whether a swipe that starts outside the game's canvas should steer
     (web/page.tmpl passes such a drag on to the canvas). Quietly nothing if the page cannot be
     told, as on the desktop."""
     try:
-        window.swipe_anywhere(on)  # type: ignore[attr-defined]
+        window.swipe_anywhere(on)
     except Exception:
         pass
 

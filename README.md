@@ -57,6 +57,7 @@ A new difficulty applies from the next game, so changing it from the pause menu 
 uv run pytest                 # tests (headless; no window opens)
 uv run ruff check .           # lint
 uv run ruff format .          # format
+uv run ty check               # types
 ```
 
 ### The web version
@@ -76,7 +77,7 @@ Code lives in `src/snake/`; see [AGENTS.md](AGENTS.md) for the layout and conven
 
 ## Contributing
 
-Ideas and bug reports are welcome: open an issue or a pull request. CI runs the tests and Ruff on every pull request.
+Ideas and bug reports are welcome: open an issue or a pull request. CI runs Ruff, the type checker ([ty](https://docs.astral.sh/ty/)), the tests and a browser smoke test on every pull request.
 
 ## Licence
 

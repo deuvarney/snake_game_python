@@ -6,7 +6,7 @@ Size is a rough effort: small (an hour), medium (an afternoon), large (days).
 
 - uv project with `pygame-ce`, lock file and `.python-version` (Python 3.14, supports 3.12+)
 - Headless tests of the rules and of the main loop driven by scripted events
-- CI: Ruff lint and format check, and tests, on pull requests
+- CI: Ruff lint and format check, type checking (ty, as Python 3.12, on `src/` and `tools/`), and tests, on pull requests
 - Ruff configuration, with the formatting commit listed in `.git-blame-ignore-revs`
 - Restructure into `src/snake/`, rules separate from pygame
 - Dependabot for uv and GitHub Actions
@@ -109,7 +109,7 @@ Each of these changes how the game plays, so none is built until chosen.
 2. **Add a licence** (#9). Small. A public repo with no licence is "all rights reserved".
 3. **Developer mode** (#10): `--seed N`, a chosen start, slow motion and a debug overlay. Small.
 4. **Frame snapshots** (#11). Small. Compare rendered frames against stored images, with a tolerance.
-5. **Type checking** (#12) in CI. Small. The pure modules are already typed.
+5. **Type-check the tests.** Small. `ty` covers `src/` and `tools/`; `tests/` has about 50 findings, nearly all the optional `Panel` from `menu.game_panel` used as if always present.
 
 ## How the roadmap and the issues fit together
 
