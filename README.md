@@ -77,3 +77,7 @@ Code lives in `src/snake/`; see [AGENTS.md](AGENTS.md) for the layout and conven
 ## Contributing
 
 Ideas and bug reports are welcome: open an issue or a pull request. CI runs the tests and Ruff on every pull request.
+
+## Licence
+
+The code is released under the [MIT licence](LICENSE). The bundled fonts, Lilita One and Varela Round, keep their own SIL Open Font Licence 1.1 files in [`src/snake/assets/fonts/`](src/snake/assets/fonts/).
