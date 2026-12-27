@@ -3,6 +3,7 @@
 import json
 from dataclasses import dataclass, field
 from enum import Enum
+from string import ascii_lowercase, digits
 
 from snake import graphics as gfx
 from snake import shape, touch
@@ -54,6 +55,18 @@ CHOICE_FIELDS: dict[str, tuple[str, ...]] = {
 # Those that are on or off: the name a row adjusts it by -> the field it is kept in.
 SWITCH_FIELDS = {"sound": "sound", "turn_sound": "turn_sound", "fps": "show_fps"}
 
+# Extra keys use names, not platform key codes. Keep WASD, pause and mute for their usual jobs.
+KEY_ROWS = ("up", "down", "left", "right")
+BINDABLE_KEYS = (
+    *(letter for letter in ascii_lowercase if letter not in "wasdpm"),
+    *digits,
+    *(f"KP{digit}" for digit in digits),
+    "HOME",
+    "END",
+    "PAGEUP",
+    "PAGEDOWN",
+)
+
 
 @dataclass
 class Settings:
@@ -71,6 +84,12 @@ class Settings:
     board_shape: str = (
         "auto"  # "auto" follows the page (tall on a phone held upright), or wide or tall
     )
+    keys: dict[str, str] = field(default_factory=dict)  # direction -> extra key
+
+    def key_choices(self, name: str) -> tuple[str, ...]:
+        """An empty slot, then the keys not claimed by another direction."""
+        taken = {key for row, key in self.keys.items() if row != name}
+        return ("", *(key for key in BINDABLE_KEYS if key not in taken))
 
     @property
     def master_volume(self) -> float:
@@ -84,6 +103,14 @@ class Settings:
             self.graphics.step_preset(step, wrap)
         elif name.startswith(GRAPHICS_PREFIX) and name[len(GRAPHICS_PREFIX) :] in gfx.OPTIONS:
             self.graphics.adjust(name[len(GRAPHICS_PREFIX) :], step, wrap)
+        elif name in KEY_ROWS:
+            keys = self.key_choices(name)
+            index = keys.index(self.keys.get(name, "")) + step
+            index = index % len(keys) if wrap else min(max(index, 0), len(keys) - 1)
+            if index:
+                self.keys[name] = keys[index]
+            else:
+                self.keys.pop(name, None)
         elif name in CHOICE_FIELDS:
             choices = CHOICE_FIELDS[name]
             index = choices.index(getattr(self, name)) + step
@@ -115,6 +142,7 @@ class Settings:
             "graphics": self.graphics.to_dict(),
             "show_fps": self.show_fps,
             "turn_sound": self.turn_sound,
+            "keys": self.keys.copy(),
             **{name: getattr(self, name) for name in CHOICE_FIELDS},
         }
 
@@ -137,6 +165,12 @@ class Settings:
         for name, choices in CHOICE_FIELDS.items():
             if data.get(name) in choices:
                 setattr(settings, name, data[name])
+        keys = data.get("keys")
+        if isinstance(keys, dict):
+            for name in KEY_ROWS:  # fixed order if two directions claim the same key
+                key = keys.get(name)
+                if key and key in settings.key_choices(name):
+                    settings.keys[name] = key
         return settings
 
 

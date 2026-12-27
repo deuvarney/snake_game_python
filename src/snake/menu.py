@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from snake import graphics as gfx
 from snake import shape, touch
 from snake.game import Direction, Status
-from snake.settings import GRAPHICS_PREFIX, Difficulty, Settings
+from snake.settings import GRAPHICS_PREFIX, KEY_ROWS, Difficulty, Settings
 
 # Row ids: what choosing a row does.
 PLAY = "play"
@@ -129,6 +129,8 @@ def game_panel(
 
 SETTINGS = "settings"
 TOUCH = "touch"
+KEYS = "keys"
+OPEN_KEYS = "open_keys"
 GRAPHICS = "graphics"
 PERFORMANCE = "performance"
 OPEN_TOUCH = "open_touch"
@@ -145,7 +147,7 @@ SETTINGS_ROWS = (
     OPEN_GRAPHICS,
     BACK,
 )
-TOUCH_ROWS = ("touch", "pad_side", "pad_size", "swipe_feel", BACK)
+TOUCH_ROWS = ("touch", "pad_side", "pad_size", "swipe_feel", OPEN_KEYS, BACK)
 GRAPHICS_ROWS = (
     *(GRAPHICS_PREFIX + option for option in gfx.LOOKS_OPTIONS),
     "board_shape",
@@ -161,11 +163,12 @@ PERFORMANCE_ROWS = (
 PAGE_ROWS = {
     SETTINGS: SETTINGS_ROWS,
     TOUCH: TOUCH_ROWS,
+    KEYS: (*KEY_ROWS, BACK),
     GRAPHICS: GRAPHICS_ROWS,
     PERFORMANCE: PERFORMANCE_ROWS,
 }
-OPENS = {OPEN_TOUCH: TOUCH, OPEN_GRAPHICS: GRAPHICS, OPEN_PERFORMANCE: PERFORMANCE}
-PARENT = {TOUCH: SETTINGS, GRAPHICS: SETTINGS, PERFORMANCE: GRAPHICS}  # where Back goes
+OPENS = {OPEN_TOUCH: TOUCH, OPEN_KEYS: KEYS, OPEN_GRAPHICS: GRAPHICS, OPEN_PERFORMANCE: PERFORMANCE}
+PARENT = {TOUCH: SETTINGS, KEYS: TOUCH, GRAPHICS: SETTINGS, PERFORMANCE: GRAPHICS}
 
 SETTINGS_WIDTH = 520  # wide enough for the longest note, so the pages never change size
 
@@ -181,13 +184,15 @@ def _choice(row_id: str, label: str, choices: tuple[str, ...], current: str, nam
     return Row(row_id, label, shown, can_decrease=index > 0, can_increase=index < len(choices) - 1)
 
 
-def _page(heading: str, rows: list[Row], selected: int, note: str | None) -> Panel:
+def _page(
+    heading: str, rows: list[Row], selected: int, note: str | None, hints=(MOVE, CHANGE, GO_BACK)
+) -> Panel:
     return Panel(
         heading,
         tuple(rows),
         selected,
         note=note,
-        hints=(MOVE, CHANGE, GO_BACK),
+        hints=hints,
         anchor="centre",
         min_width=SETTINGS_WIDTH,
     )
@@ -215,7 +220,7 @@ def settings_panel(settings: Settings, selected: int = 0, in_game: bool = False)
             can_increase=settings.volume < 100,
         ),
         _switch("turn_sound", "Turn click", settings.turn_sound),
-        Row(OPEN_TOUCH, "Touch controls"),
+        Row(OPEN_TOUCH, "Touch & keyboard"),
         Row(
             "quality",
             "Graphics",
@@ -244,9 +249,41 @@ def touch_panel(settings: Settings, selected: int = 0) -> Panel:
         _choice("pad_side", "Control side", touch.PAD_SIDES, settings.pad_side),
         _choice("pad_size", "Control size", touch.PAD_SIZES, settings.pad_size),
         _choice("swipe_feel", "Swipe sensitivity", touch.SWIPE_FEELS, settings.swipe_feel),
+        Row(OPEN_KEYS, "Keyboard controls"),
         Row(BACK, "Back"),
     ]
     return _page("Touch controls", rows, selected, TOUCH_NOTE)
+
+
+KEY_PROMPT = "Press a letter, digit, Home, End, PgUp or PgDn."
+KEY_IN_USE = "Key already in use. Try another."
+KEY_UNAVAILABLE = "Key unavailable. Try a letter or number."
+KEY_LABELS = {
+    "": "None",
+    "PAGEUP": "PgUp",
+    "PAGEDOWN": "PgDn",
+    **{f"KP{i}": f"Pad {i}" for i in range(10)},
+}
+KEY_HINTS = (MOVE, (("Enter",), "Set"), (("Del",), "Reset all"), GO_BACK)
+
+
+def keys_panel(settings: Settings, selected: int = 0, prompt: str | None = None) -> Panel:
+    rows = []
+    for i, name in enumerate(KEY_ROWS):
+        key = settings.keys.get(name, "")
+        if prompt and i == selected:
+            rows.append(Row(name, name.capitalize(), "..."))
+        else:
+            choices = settings.key_choices(name)
+            rows.append(_choice(name, name.capitalize(), choices, key, KEY_LABELS))
+    rows.append(Row(BACK, "Back"))
+    return _page(
+        "Extra keys",
+        rows,
+        selected,
+        prompt or "Arrows and WASD always work.",
+        ((("Esc",), "Cancel"),) if prompt else KEY_HINTS,
+    )
 
 
 GRAPHICS_NOTE = "Lower these if it stutters. Board shape: next game."
@@ -291,10 +328,18 @@ def performance_panel(settings: Settings, selected: int = 0) -> Panel:
     return _page("Performance", rows, selected, PERFORMANCE_NOTE)
 
 
-def page_panel(page: str, settings: Settings, selected: int = 0, in_game: bool = False) -> Panel:
+def page_panel(
+    page: str,
+    settings: Settings,
+    selected: int = 0,
+    in_game: bool = False,
+    prompt: str | None = None,
+) -> Panel:
     """The panel for a settings page, by name."""
     if page == TOUCH:
         return touch_panel(settings, selected)
+    if page == KEYS:
+        return keys_panel(settings, selected, prompt)
     if page == GRAPHICS:
         return graphics_panel(settings, selected)
     if page == PERFORMANCE:

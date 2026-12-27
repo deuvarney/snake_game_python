@@ -15,7 +15,7 @@ from snake.game import Direction, Game, Grid, Status
 from snake.layout import cell_rects
 from snake.menu import Panel, View
 from snake.render import Renderer
-from snake.settings import Settings, load_settings, save_settings
+from snake.settings import BINDABLE_KEYS, KEY_ROWS, Settings, load_settings, save_settings
 from snake.shape import SHAPES, WIDE, Shape, pick, window_size
 from snake.stats import FrameStats
 from snake.storage import BrowserStore, FileStore, in_browser
@@ -46,13 +46,18 @@ LEFT_KEYS = (pygame.K_LEFT, pygame.K_a)
 RIGHT_KEYS = (pygame.K_RIGHT, pygame.K_d)
 PAUSE_KEYS = (pygame.K_ESCAPE, pygame.K_p)
 SELECT_KEYS = (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE)
+KEY_CODES = {name: getattr(pygame, "K_" + name) for name in BINDABLE_KEYS}
+SHORTCUT_MODS = (
+    pygame.KMOD_CTRL | pygame.KMOD_ALT | pygame.KMOD_GUI | pygame.KMOD_SHIFT | pygame.KMOD_MODE
+)
 
 
 class Page(Enum):
     GAME = "game"  # the board, with the title, pause or game-over panel when not playing
     SETTINGS = "settings"
-    TOUCH = "touch"  # these three are opened from the settings page (performance, from
-    GRAPHICS = "graphics"  # graphics); Back goes to the page they were opened from
+    TOUCH = "touch"
+    KEYS = "keys"
+    GRAPHICS = "graphics"
     PERFORMANCE = "performance"
 
 
@@ -83,6 +88,7 @@ class App:
         self.stats = FrameStats()  # for the readout under the board (Settings > Graphics, or F3)
 
         self.page = Page.GAME
+        self._key_prompt: str | None = None  # while waiting for a new direction key
         self.selected = 0  # the highlighted row of whichever menu is showing
         self._game_selected = 0  # where to come back to when leaving the settings page
         self._return_selected: list[int] = []  # and to each page a sub-page was opened from
@@ -215,7 +221,9 @@ class App:
         self._sync_menu()
         if self.page is not Page.GAME:
             in_game = self.game.status in (Status.PAUSED, Status.PLAYING)
-            return menu.page_panel(self.page.value, self.settings, self.selected, in_game)
+            return menu.page_panel(
+                self.page.value, self.settings, self.selected, in_game, self._key_prompt
+            )
         return menu.game_panel(self.game.status, self.selected, self.game.score, self.touch_mode)
 
     def view(self) -> View:
@@ -270,11 +278,19 @@ class App:
 
     def handle(self, event: pygame.event.Event) -> None:
         if event.type == pygame.WINDOWFOCUSLOST:
+            self._key_prompt = None
             self.countdown_ms = None
             self.game.pause()  # don't let the snake wander off while the window is in the background
             return
         if getattr(event, "touch", False) or event.type == pygame.FINGERDOWN:
             self.touch_seen = True  # a finger, not a mouse: this is a touch screen
+        if self._key_prompt is not None and event.type != pygame.MOUSEBUTTONUP:
+            # Keep the target fixed even if the mouse moves. Never fire a shortcut while listening.
+            if event.type == pygame.KEYDOWN:
+                self._capture_key(event)
+            elif event.type == pygame.MOUSEBUTTONDOWN:
+                self._key_prompt = None
+            return
         if event.type == pygame.MOUSEMOTION:
             self.mouse = event.pos
             if not self._touch_drag(event.pos):
@@ -294,6 +310,13 @@ class App:
             return
         self._sync_menu()
         key = event.key
+        if not getattr(event, "mod", 0) & SHORTCUT_MODS:
+            key = self._extra_keys.get(key, key)
+            if self.page is Page.KEYS and key == pygame.K_DELETE:
+                if self.settings.keys:
+                    self.settings.keys.clear()
+                    self._save_settings("keys")
+                return
         if key == pygame.K_m:
             self._change_setting("sound", 0, wrap=True)
         elif key == pygame.K_F3:
@@ -423,13 +446,7 @@ class App:
         index, arrow = hit
         self.selected = index
         if self.page is not Page.GAME:
-            name = self._page_rows()[index]
-            if name == menu.BACK:
-                self._leave_settings()
-            elif name in menu.OPENS:
-                self._open_page(menu.OPENS[name])
-            else:
-                self._change_setting(name, arrow or +1, wrap=not arrow)
+            self._choose_setting(self._page_rows()[index], arrow)
         else:
             panel = menu.game_panel(self.game.status, index, self.game.score)
             if panel is not None:  # none while playing, when nothing is shown to click
@@ -497,14 +514,37 @@ class App:
         elif key in LEFT_KEYS + RIGHT_KEYS and current not in not_a_choice:
             self._change_setting(current, -1 if key in LEFT_KEYS else +1)
         elif key in SELECT_KEYS:
-            if current == menu.BACK:
-                self._leave_settings()
-            elif current in menu.OPENS:
-                self._open_page(menu.OPENS[current])
-            else:
-                self._change_setting(current, +1, wrap=True)  # Enter goes round the choices
+            self._choose_setting(current)
         elif key in (pygame.K_ESCAPE, pygame.K_BACKSPACE):
             self._leave_settings()
+
+    def _choose_setting(self, name: str, arrow: int = 0) -> None:
+        if name == menu.BACK:
+            self._leave_settings()
+        elif name in menu.OPENS:
+            self._open_page(menu.OPENS[name])
+        elif name in KEY_ROWS and not arrow:
+            self._key_prompt = menu.KEY_PROMPT
+        else:
+            self._change_setting(name, arrow or +1, wrap=not arrow)
+
+    def _capture_key(self, event: pygame.event.Event) -> None:
+        if getattr(event, "repeat", False):
+            return
+        if event.key in (pygame.K_ESCAPE, pygame.K_BACKSPACE):
+            self._key_prompt = None
+            return
+        name = self._page_rows()[self.selected]
+        key = next((k for k, code in KEY_CODES.items() if code == event.key), None)
+        if key is None or getattr(event, "mod", 0) & SHORTCUT_MODS:
+            self._key_prompt = menu.KEY_UNAVAILABLE
+        elif key not in self.settings.key_choices(name):
+            self._key_prompt = menu.KEY_IN_USE
+        else:
+            self._key_prompt = None
+            if self.settings.keys.get(name) != key:
+                self.settings.keys[name] = key
+                self._save_settings("keys")
 
     def _open_page(self, name: str) -> None:
         """Open a sub-page of the settings, remembering the row to come back to."""
@@ -526,6 +566,11 @@ class App:
     def _apply_settings(self) -> None:
         """Hand the settings to whatever draws, plays and listens by them."""
         settings = self.settings
+        # Resolve extra keys to arrows once so play and every menu agree.
+        self._extra_keys = {
+            KEY_CODES[key]: getattr(pygame, "K_" + name.upper())
+            for name, key in settings.keys.items()
+        }
         self.audio.apply(settings)
         self.renderer.graphics = settings.graphics
         self.renderer.pad_side = settings.pad_side
@@ -538,6 +583,9 @@ class App:
         self.settings.adjust(name, step, wrap)
         if self.settings.to_dict() == before:
             return
+        self._save_settings(name)
+
+    def _save_settings(self, name: str) -> None:
         self._apply_settings()
         if name == "volume":
             self.audio.play("eat")  # so the new loudness can be heard
