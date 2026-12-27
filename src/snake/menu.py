@@ -11,7 +11,14 @@ from snake import graphics as gfx
 from snake import keys, shape, touch
 from snake import scores as board
 from snake.game import Direction, Status
-from snake.settings import GRAPHICS_PREFIX, OBSTACLES, WALLS, Difficulty, Settings
+from snake.settings import (
+    CAMERAS,
+    GRAPHICS_PREFIX,
+    OBSTACLES,
+    WALLS,
+    Difficulty,
+    Settings,
+)
 
 # Row ids: what choosing a row does.
 PLAY = "play"
@@ -191,6 +198,7 @@ INITIALS = "initials"
 EXTRAS = "extras"
 KEYS = "keys"
 VARIANTS = "variants"
+EXPERIMENTS = "experiments"
 TOUCH = "touch"
 GRAPHICS = "graphics"
 PERFORMANCE = "performance"
@@ -199,6 +207,7 @@ OPEN_PERFORMANCE = "open_performance"
 OPEN_EXTRAS = "open_extras"
 OPEN_KEYS = "open_keys"
 OPEN_VARIANTS = "open_variants"
+OPEN_EXPERIMENTS = "open_experiments"
 KEY_PREFIX = "key_"
 CLEAR_SCORES = "clear_scores"
 MAX_ROWS = 8
@@ -228,7 +237,8 @@ MORE_ROWS = (
     OPEN_EXTRAS,
     BACK,
 )
-EXTRAS_ROWS = (OPEN_VARIANTS, CLEAR_SCORES, BACK)
+EXTRAS_ROWS = (OPEN_VARIANTS, OPEN_EXPERIMENTS, CLEAR_SCORES, BACK)
+EXPERIMENTS_ROWS = ("auto_quality", "fast_scaling", "camera", BACK)
 VARIANTS_ROWS = ("walls", "obstacles", "bonus_food", BACK)
 KEYS_ROWS = (*(KEY_PREFIX + d for d in keys.DIRECTIONS), BACK)
 TOUCH_ROWS = ("touch", "pad_side", "pad_size", "swipe_feel", BACK)
@@ -256,6 +266,7 @@ PAGE_ROWS = {
     INITIALS: INITIALS_ROWS,
     EXTRAS: EXTRAS_ROWS,
     VARIANTS: VARIANTS_ROWS,
+    EXPERIMENTS: EXPERIMENTS_ROWS,
     KEYS: KEYS_ROWS,
     TOUCH: TOUCH_ROWS,
     GRAPHICS: GRAPHICS_ROWS,
@@ -269,11 +280,13 @@ OPENS = {
     OPEN_EXTRAS: EXTRAS,
     OPEN_KEYS: KEYS,
     OPEN_VARIANTS: VARIANTS,
+    OPEN_EXPERIMENTS: EXPERIMENTS,
 }
 PARENT = {
     MORE: SETTINGS,
     EXTRAS: MORE,
     VARIANTS: EXTRAS,
+    EXPERIMENTS: EXTRAS,
     KEYS: MORE,
     TOUCH: MORE,
     GRAPHICS: SETTINGS,
@@ -411,6 +424,22 @@ def variants_panel(settings: Settings, selected: int = 0) -> Panel:
     return _page("Variants", rows, selected, VARIANTS_NOTE)
 
 
+EXPERIMENTS_NOTE = "Experiments: they may look odd or change."
+_CAMERA_NAMES = {"flat": "Flat", "tilted": "Tilted"}
+
+
+def experiments_panel(settings: Settings, selected: int = 0) -> Panel:
+    """Things being tried, each off by default: quality that follows how fast drawing is,
+    scaling the snake's layer in tiles, and a tilted view of the board."""
+    rows = [
+        _switch("auto_quality", "Auto quality", settings.auto_quality),
+        _switch("fast_scaling", "Fast scaling", settings.fast_scaling),
+        _choice("camera", "Camera", CAMERAS, settings.camera, _CAMERA_NAMES),
+        Row(BACK, "Back"),
+    ]
+    return _page("Experiments", rows, selected, EXPERIMENTS_NOTE)
+
+
 def extras_panel(selected: int = 0, confirm_clear: bool = False, any_scores: bool = True) -> Panel:
     """Things that are not settings: for now, forgetting the best scores (which asks twice)."""
     if not any_scores:
@@ -420,7 +449,12 @@ def extras_panel(selected: int = 0, confirm_clear: bool = False, any_scores: boo
     else:
         clear = Row(CLEAR_SCORES, "Clear all scores")
     note = "Clearing removes every best score, on every difficulty."
-    rows = [Row(OPEN_VARIANTS, "Variants"), clear, Row(BACK, "Back")]
+    rows = [
+        Row(OPEN_VARIANTS, "Variants"),
+        Row(OPEN_EXPERIMENTS, "Experiments"),
+        clear,
+        Row(BACK, "Back"),
+    ]
     return _page("Extras", rows, selected, note)
 
 
@@ -534,6 +568,8 @@ def page_panel(
     key_note: str | None = None,
 ) -> Panel:
     """The panel for a settings page, by name."""
+    if page == EXPERIMENTS:
+        return experiments_panel(settings, selected)
     if page == VARIANTS:
         return variants_panel(settings, selected)
     if page == KEYS:

@@ -850,3 +850,74 @@ def test_the_debug_text_is_drawn_inside_the_board(renderer, game):
     shown = pygame.Surface(top_left.size)
     shown.blit(renderer.screen, (0, 0), top_left)
     assert pygame.image.tobytes(shown, "RGB") != pygame.image.tobytes(plain, "RGB")
+
+
+# --- experiments: fast scaling and the tilted camera --------------------------------------------
+
+
+@pytest.mark.parametrize("length", [1, 6, 30])
+@pytest.mark.parametrize("graphics", ["high", "medium", "low"])
+def test_scaling_the_snake_in_tiles_draws_exactly_what_scaling_it_whole_does(
+    renderer, game, length, graphics
+):
+    from snake import dev
+
+    long = dev.long_snake(game.grid, length)
+    if long:
+        game.start(*long)
+    game.previous_snake = list(game.snake)
+    renderer.graphics.use_preset(graphics)
+    renderer.draw(game, 0.5, 100)
+    whole = frame_bytes(renderer)
+    renderer.tiled_scaling = True
+    renderer.draw(game, 0.5, 100)
+    assert frame_bytes(renderer) == whole
+
+
+def test_tiles_also_match_through_the_death_flash_and_a_wrapped_edge(renderer, game):
+    game.wrap = True
+    game.snake = [(0, 4), (11, 4), (10, 4), (9, 4)]
+    game.previous_snake = [(11, 4), (10, 4), (9, 4), (8, 4)]
+    game.food = (3, 3)
+    renderer.draw(game, 0.5, 100)
+    whole = frame_bytes(renderer)
+    renderer.tiled_scaling = True
+    renderer.draw(game, 0.5, 100)
+    assert frame_bytes(renderer) == whole
+    game.status = Status.LOST
+    renderer.tiled_scaling = False
+    renderer.draw(game, 1.0, 120)
+    renderer.draw(game, 1.0, 140)  # the white flash
+    whole = frame_bytes(renderer)
+    renderer.tiled_scaling = True
+    renderer.draw(game, 1.0, 140)
+    assert frame_bytes(renderer) == whole
+
+
+def test_the_tilted_camera_changes_the_board_and_leaves_the_score_bar_alone(renderer, game):
+    long_straight_snake(game)
+    renderer.draw(game, 1.0, 0)
+    flat = renderer.screen.copy()
+    renderer.camera = "tilted"
+    renderer.draw(game, 1.0, 0)
+    tilted = renderer.screen
+    top = c.BOARD_ORIGIN[1]
+    bar = pygame.Rect(0, 0, c.SCREEN_SIZE[0], top)
+    assert pygame.image.tobytes(flat.subsurface(bar), "RGB") == pygame.image.tobytes(
+        tilted.subsurface(bar), "RGB"
+    )
+    assert pygame.image.tobytes(flat, "RGB") != frame_bytes(renderer)
+    # the far corners of the board are frame now: the board narrows toward the top
+    assert tuple(tilted.get_at((c.BOARD_ORIGIN[0] + 4, c.BOARD_ORIGIN[1] + 4)))[:3] == c.FRAME
+
+
+def test_the_tilt_covers_every_row_once_and_narrows_toward_the_far_edge():
+    plan = Renderer._plan_tilt(692, 500)
+    assert plan[0][0] == 0
+    for before, after in zip(plan, plan[1:], strict=False):
+        assert before[0] + before[1] == after[0]  # the flat picture, taken in order
+        assert before[3] + before[4] <= after[3] + 1  # laid out downward, without gaps going up
+        assert before[2] <= after[2]  # wider toward the near edge
+    last = plan[-1]
+    assert last[3] + last[4] == 500 and last[2] == 692
+    assert plan[0][2] < 0.8 * 692

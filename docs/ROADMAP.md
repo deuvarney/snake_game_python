@@ -24,6 +24,7 @@ Size is a rough effort: small (an hour), medium (an afternoon), large (days).
 - **Fullscreen** (#43): F, and a Fullscreen row on More options, in the browser (the page does it; the canvas refits). Not on the desktop or an iPhone, where the row says so
 - **Keys of your own** (#41): a Keyboard controls page with one extra key for each direction, beside the arrows and WASD
 - **Variants** (#15, in part): wrap-around walls, obstacles and a timed bonus food, each a setting under More options > Extras > Variants, off by default; a game with one on is not scored
+- **Experiments** (#4, #5, #7), each a setting under More options > Extras > Experiments, off by default: Auto quality (steps the drawing down when it is slow), Fast scaling (the snake's layer scaled in tiles; no gain on the desktop) and a Tilted camera. The profile of the frame is in `AGENTS.md`; none is tuned or measured in the browser
 - **Clearing the scores**: More options > Extras > Clear all scores, which asks twice
 - A fix for a flaky web smoke test: the page could leave the canvas squeezed on a slow load, so clicks missed; the game now asks the page to refit
 - An MIT licence (#9); `main` requires the Ruff, Types, Tests and web smoke checks before a change merges (#8); README screenshots, a diagram and the design reasons, made by `tools/make_screenshots.py`; Open Graph and Twitter tags with a share picture

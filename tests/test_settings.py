@@ -419,3 +419,13 @@ def test_the_variants_adjust_like_other_choices():
     settings.adjust("obstacles", +1, wrap=True)
     settings.adjust("bonus_food", +1)
     assert (settings.walls, settings.obstacles, settings.bonus_food) == ("wrap", "few", True)
+
+
+def test_the_experiments_are_off_and_are_saved_and_loaded():
+    settings = Settings()
+    assert (settings.auto_quality, settings.fast_scaling, settings.camera) == (False, False, "flat")
+    settings.auto_quality, settings.fast_scaling, settings.camera = True, True, "tilted"
+    again = Settings.from_dict(settings.to_dict())
+    assert (again.auto_quality, again.fast_scaling, again.camera) == (True, True, "tilted")
+    broken = Settings.from_dict({"camera": "upside-down", "auto_quality": 1})
+    assert (broken.camera, broken.auto_quality) == ("flat", False)
