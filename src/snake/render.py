@@ -21,6 +21,8 @@ from snake.motion import (
     smooth,
     snake_path,
     stride_indices,
+    tail_scale,
+    tail_scales,
     trim_path,
 )
 from snake.particles import Particles
@@ -439,6 +441,10 @@ class Renderer:
         distances = arc_lengths(cells)
         meals = [progress + i - 1 for i in game.meals]
         widths = bulge_scales(distances, meals, distances[-1], c.BULGE_SIZE, c.BULGE_WIDTH)
+        # The body narrows to a point at the tail. A meal's swelling is left to fade out before
+        # it gets there (bulge_scales), so the two do not fight.
+        tapers = tail_scales(distances, distances[-1], c.TAIL_TAPER, c.TAIL_TIP)
+        widths = [w * t for w, t in zip(widths, tapers, strict=True)]
 
         discs = self._discs(body, c.BODY_RADIUS, widths, scale, origin)
         shadow_stride = self._stride(c.SHADOW_STRIDE, spacing)
@@ -601,17 +607,19 @@ class Renderer:
         scale = self._scale
         length = sum(math.dist(a, b) for a, b in zip(path, path[1:], strict=False))
         lx, ly = c.LIGHT
-        for cell in points_at(path, mark_distances(c.MARK_SPACING, length)):
+        wanted = mark_distances(c.MARK_SPACING, length)
+        for cell, distance in zip(points_at(path, wanted), wanted, strict=False):
+            size = tail_scale(distance, length, c.TAIL_TAPER, c.TAIL_TIP)  # narrower near the tip
             x, y = self._pixels(cell)
             x += lx * c.BODY_RADIUS * 0.2
             y += ly * c.BODY_RADIUS * 0.2
             centre = ((x - origin[0]) * scale, (y - origin[1]) * scale)
-            pygame.draw.circle(layer, c.MARK_COLOUR, centre, c.BODY_RADIUS * 0.36 * scale)
+            pygame.draw.circle(layer, c.MARK_COLOUR, centre, c.BODY_RADIUS * 0.36 * size * scale)
             pygame.draw.circle(
                 layer,
                 c.MARK_LIGHT_COLOUR,
                 (centre[0] - scale, centre[1] - scale),
-                c.BODY_RADIUS * 0.17 * scale,
+                c.BODY_RADIUS * 0.17 * size * scale,
             )
 
     def _draw_countdown(self, view: View) -> None:
