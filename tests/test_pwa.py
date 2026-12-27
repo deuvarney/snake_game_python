@@ -119,3 +119,16 @@ def test_everything_the_worker_keeps_at_install_is_something_the_build_makes(bui
     made = {"./", "index.html", "favicon.png", "src.tar.gz"}  # pygbag's own
     made |= set(build_web.APP_FILES) | set(build_web.PAGE_FILES)
     assert set(names) <= made, set(names) - made
+
+
+def test_the_page_behind_the_board_is_the_colour_of_its_frame():
+    """On a phone the page shows above and below the board; it should look like more frame, not a
+    darker band. (The loading screen has its own background and is not affected.)"""
+    from snake import constants as c
+
+    page = (WEB / "page.tmpl").read_text(encoding="utf-8")
+    frame = re.search(r"--frame:\s*#([0-9a-f]{6})", page).group(1)
+    assert tuple(int(frame[i : i + 2], 16) for i in (0, 2, 4)) == c.FRAME
+    assert re.search(r"body \{[^}]*background: var\(--frame\)", page, re.S)
+    theme = re.search(r'name="theme-color" content="#([0-9a-f]{6})"', page).group(1)
+    assert theme == frame

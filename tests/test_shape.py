@@ -8,10 +8,13 @@ import pytest
 
 from snake import constants as c
 from snake.app import App
+from snake.app import Page as ScreenPage
 from snake.game import Status
-from snake.menu import game_panel
+from snake.menu import GRAPHICS_ROWS, game_panel
 from snake.render import Renderer
+from snake.settings import Settings, save_settings
 from snake.shape import SHAPES, TALL, WIDE, choose, window_size
+from snake.storage import MemoryStore
 
 
 def test_the_wide_shape_is_what_the_constants_describe():
@@ -225,3 +228,71 @@ def test_the_corner_button_follows_the_tall_board():
     x, y, w, h = TALL.menu_button
     assert app._over_button((x + w // 2, y + h // 2))
     assert not app._over_button((c.MENU_BUTTON[0] + 5, c.MENU_BUTTON[1] + 5))  # the wide one's
+
+
+# --- the setting -----------------------------------------------------------------------------
+
+
+def test_every_choice_but_auto_names_a_shape():
+    from snake.shape import CHOICES
+
+    assert CHOICES[0] == "auto"
+    assert set(CHOICES[1:]) == set(SHAPES)
+
+
+def forced(choice, window=None):
+    store = MemoryStore()
+    save_settings(Settings(board_shape=choice), store)
+    return App(sound=False, store=store, window=window)
+
+
+def test_wide_stays_wide_on_a_phone_held_upright():
+    app = forced("wide", Page(*PHONE))
+    assert app.shape is WIDE
+
+
+def test_tall_is_tall_on_a_phone_held_sideways():
+    app = forced("tall", Page(*SIDEWAYS))
+    assert app.shape is TALL
+
+
+def test_tall_can_be_chosen_on_the_desktop_where_auto_is_always_wide():
+    assert forced("auto").shape is WIDE
+    app = forced("tall")
+    assert app.shape is TALL
+    assert pygame.display.get_surface().get_size() == TALL.screen_size
+
+
+def test_a_forced_shape_does_not_follow_the_phone_being_turned():
+    page = Page(*PHONE)
+    app = forced("tall", page)
+    page.innerWidth, page.innerHeight = SIDEWAYS
+    app.update(c.SHAPE_CHECK_MS)
+    assert app.shape is TALL
+
+
+def test_choosing_a_shape_in_the_menu_changes_the_board_when_back_on_the_title():
+    app = App(sound=False)  # the desktop, which is wide on Auto
+    assert app.shape is WIDE
+    app.page = ScreenPage.GRAPHICS
+    app.selected = GRAPHICS_ROWS.index("board_shape")
+    app.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RIGHT))  # Auto -> Wide
+    app.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RIGHT))  # Wide -> Tall
+    assert app.settings.board_shape == "tall"
+    assert app.shape is WIDE  # not at once: it is a new window and a new game
+    app.page = ScreenPage.GAME
+    app.update(c.SHAPE_CHECK_MS)
+    assert app.shape is TALL
+
+
+def test_a_shape_chosen_in_a_paused_game_waits_for_the_next_game():
+    app = App(sound=False)
+    app.game.start()
+    game = app.game
+    app.settings.board_shape = "tall"
+    app.game.pause()
+    app.update(c.SHAPE_CHECK_MS * 3)
+    assert app.shape is WIDE and app.game is game
+    app.game.status = Status.LOST
+    app.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))  # Play again
+    assert app.shape is TALL

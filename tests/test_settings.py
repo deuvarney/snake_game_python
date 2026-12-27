@@ -260,6 +260,7 @@ def test_the_turn_click_works_like_sound():
         ("pad_side", "left", "right", "right"),
         ("pad_size", "small", "large", "medium"),
         ("swipe_feel", "low", "high", "medium"),
+        ("board_shape", "auto", "tall", "auto"),
     ],
 )
 def test_each_choice_stops_at_its_ends_unless_wrapping(name, first, last, start):
@@ -314,3 +315,15 @@ def test_damaged_values_for_the_new_settings_are_ignored():
         )
     )
     assert load_settings(store) == Settings()
+
+
+def test_the_board_shape_is_auto_until_chosen_and_is_kept():
+    assert Settings().board_shape == "auto"
+    store = MemoryStore()
+    save_settings(Settings(board_shape="tall"), store)
+    assert load_settings(store).board_shape == "tall"
+
+
+@pytest.mark.parametrize("damaged", ["round", 3, None, ["tall"]])
+def test_a_damaged_board_shape_is_ignored(damaged):
+    assert Settings.from_dict({"board_shape": damaged}).board_shape == "auto"

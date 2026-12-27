@@ -454,3 +454,46 @@ def test_a_phone_gets_a_tall_board_that_follows_it_when_it_is_turned(site, tmp_p
         assert teal
         assert not any("Traceback" in line for line in console), console
         browser.close()
+
+
+@pytest.mark.parametrize(
+    ("choice", "viewport", "shape"),
+    [
+        ("wide", {"width": 390, "height": 844}, "wide"),  # a phone held upright, but Wide chosen
+        ("tall", {"width": 844, "height": 390}, "tall"),  # held sideways, but Tall chosen
+    ],
+)
+def test_a_board_shape_chosen_in_settings_wins_over_the_phone(
+    site, tmp_path, choice, viewport, shape
+):
+    """The setting is kept in the browser and read when the game starts."""
+    from snake.shape import SHAPES
+
+    console = []
+    with sync_api.sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context = browser.new_context(viewport=viewport, has_touch=True, is_mobile=True)
+        context.add_init_script(
+            "localStorage.setItem('fake-snake-settings', "
+            f"JSON.stringify({{version: 1, board_shape: '{choice}'}}))"
+        )
+        page = context.new_page()
+        page.on("console", lambda message: console.append(message.text))
+        page.goto(site)
+        wait_for(
+            page,
+            lambda: not page.locator("#splash").count(),
+            "the loading screen never went away",
+            console,
+        )
+        wait_for(
+            page,
+            lambda: tuple(page.evaluate(CANVAS_BOX)["size"]) == SHAPES[shape].screen_size,
+            f"{choice} was chosen but the board is {page.evaluate(CANVAS_BOX)['size']}",
+            console,
+            seconds=20,
+        )
+        box = page.evaluate(CANVAS_BOX)
+        assert box["width"] <= viewport["width"] + 1 and box["height"] <= viewport["height"] + 1
+        assert not any("Traceback" in line for line in console), console
+        browser.close()

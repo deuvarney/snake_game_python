@@ -16,7 +16,7 @@ from snake.layout import cell_rects
 from snake.menu import Panel, View
 from snake.render import Renderer
 from snake.settings import Settings, load_settings, save_settings
-from snake.shape import SHAPES, WIDE, choose, window_size
+from snake.shape import SHAPES, WIDE, Shape, choose, window_size
 from snake.stats import FrameStats
 from snake.storage import BrowserStore, FileStore, in_browser
 from snake.touch import (
@@ -67,12 +67,11 @@ class App:
         pygame.display.set_caption(c.CAPTION)
         self.clock = pygame.time.Clock()
         self._window = window if window is not None else browser_window()
-        size = window_size(self._window)  # None on the desktop, which is always the wide board
-        self.shape = SHAPES[choose(*size)] if size else WIDE
-        self._build_board()
-
         self.store = store
         self.settings: Settings = load_settings(store)
+        self.shape = WIDE
+        self.shape = self._wanted_shape() or WIDE
+        self._build_board()
         self.audio = Audio(enabled=sound)
         self._shape_wait_ms = 0.0  # time since the page's shape was last looked at
         self._anywhere = False  # whether the page was last told a swipe outside the canvas steers
@@ -102,15 +101,24 @@ class App:
         self.game = Game(Grid(shape.columns, shape.rows), shape.start)
         self.renderer = Renderer(self.screen, rects, shape=shape)
 
-    def _fit_shape(self) -> None:
-        """Take the board shape that suits the page's window now (the tall one on a phone held
-        upright), if it is not the one in use. That is a new window and a new game, so it is only
-        done between games: on the title, and when a new game is chosen."""
+    def _wanted_shape(self) -> Shape | None:
+        """The shape the setting asks for: wide or tall as chosen, or on Auto the one that suits
+        the page's window (the tall one on a phone held upright). None on Auto when there is no
+        page to ask (the desktop), which keeps the shape in use."""
+        choice = self.settings.board_shape
+        if choice in SHAPES:
+            return SHAPES[choice]
         size = window_size(self._window)
         if size is None:
-            return
-        wanted = SHAPES[choose(*size, self.shape.name)]
-        if wanted is self.shape:
+            return None
+        return SHAPES[choose(*size, self.shape.name)]
+
+    def _fit_shape(self) -> None:
+        """Take the board shape that is wanted now, if it is not the one in use. That is a new
+        window and a new game, so it is only done between games: on the title, and when a new
+        game is chosen."""
+        wanted = self._wanted_shape()
+        if wanted is None or wanted is self.shape:
             return
         self.shape = wanted
         self._build_board()

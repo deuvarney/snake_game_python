@@ -69,6 +69,7 @@ class Shape:
 WIDE = Shape("wide", c.COLUMNS, c.ROWS)
 TALL = Shape("tall", c.TALL_COLUMNS, c.TALL_ROWS, c.TALL_SIDE_MARGIN)
 SHAPES = {shape.name: shape for shape in (WIDE, TALL)}
+CHOICES = ("auto", *SHAPES)  # the setting: follow the page's size, or always one of the shapes
 
 
 def choose(width: float, height: float, current: str = WIDE.name) -> str:

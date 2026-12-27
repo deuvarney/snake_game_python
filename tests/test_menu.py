@@ -163,6 +163,7 @@ def test_the_graphics_page_has_the_looks_options_performance_and_back():
         "Shadow",
         "Effects",
         "Face",
+        "Board shape",
         "Performance",
         "Back",
     ]

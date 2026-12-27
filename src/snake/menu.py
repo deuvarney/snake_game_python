@@ -7,7 +7,7 @@ rows (buttons or choices), which row is selected, and the keys to show at the bo
 from dataclasses import dataclass
 
 from snake import graphics as gfx
-from snake import touch
+from snake import shape, touch
 from snake.game import Direction, Status
 from snake.settings import GRAPHICS_PREFIX, Difficulty, Settings
 
@@ -148,6 +148,7 @@ SETTINGS_ROWS = (
 TOUCH_ROWS = ("touch", "pad_side", "pad_size", "swipe_feel", BACK)
 GRAPHICS_ROWS = (
     *(GRAPHICS_PREFIX + option for option in gfx.LOOKS_OPTIONS),
+    "board_shape",
     OPEN_PERFORMANCE,
     BACK,
 )
@@ -248,7 +249,7 @@ def touch_panel(settings: Settings, selected: int = 0) -> Panel:
     return _page("Touch controls", rows, selected, TOUCH_NOTE)
 
 
-GRAPHICS_NOTE = "Lower these if the game stutters. They apply at once."
+GRAPHICS_NOTE = "Lower these if it stutters. Board shape: next game."
 
 
 def _graphics_row(settings: Settings, option: str) -> Row:
@@ -265,6 +266,7 @@ def _graphics_row(settings: Settings, option: str) -> Row:
 def graphics_panel(settings: Settings, selected: int = 0) -> Panel:
     """The page where each way the picture is drawn is chosen on its own."""
     rows = [_graphics_row(settings, option) for option in gfx.LOOKS_OPTIONS]
+    rows.append(_choice("board_shape", "Board shape", shape.CHOICES, settings.board_shape))
     rows += [Row(OPEN_PERFORMANCE, "Performance"), Row(BACK, "Back")]
     return _page("Graphics", rows, selected, GRAPHICS_NOTE)
 

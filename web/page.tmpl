@@ -189,7 +189,7 @@ function show_infobox() {
     <meta name="apple-mobile-web-app-capable" content="yes"/>
 
 
-    <meta name="theme-color" content="#0b1d22">
+    <meta name="theme-color" content="#182830">
     <meta name="description" content="Fake Snake: a snake game you can play in the browser. Four speeds, smooth movement, and a snake that digests its food.">
     <!-- The share preview. Link previews need absolute addresses, so these name the published site;
          change them if it moves. The picture is made by tools/make_screenshots.py. -->
@@ -318,7 +318,9 @@ function show_infobox() {
         html { position: fixed; inset: 0; width: 100%; overflow: hidden; }
         body {
             overflow: hidden;
-            background: var(--deep) !important;
+            /* The colour of the game's own frame, so that on a phone the page above and below the
+               board looks like more frame. The loading screen covers this with its own colours. */
+            background: var(--frame) !important;
             font-family: "Varela Round", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
             -webkit-tap-highlight-color: transparent;
         }
