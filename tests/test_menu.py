@@ -237,3 +237,11 @@ def test_the_turn_click_is_a_switch_on_the_settings_page():
     off = {r.id: r for r in settings_panel(Settings(turn_sound=False)).rows}["turn_sound"]
     assert (on.value, on.can_decrease, on.can_increase) == ("On", True, False)
     assert (off.value, off.can_decrease, off.can_increase) == ("Off", False, True)
+
+
+def test_pause_game_over_and_win_panels_sit_in_the_middle_of_the_board():
+    """At the top of a tall board they were out of a thumb's reach and covered the score. Only the
+    title stays at the top, to keep clear of the snake's start."""
+    assert game_panel(Status.READY).anchor == "top"
+    for status in (Status.PAUSED, Status.LOST, Status.WON):
+        assert game_panel(status).anchor == "centre", status
