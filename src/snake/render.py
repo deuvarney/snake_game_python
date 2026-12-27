@@ -162,6 +162,7 @@ class Renderer:
         self.screen.blit(self.board, (0, 0))
         self._draw_hud(game, view)
         self._draw_stats(view)
+        self._draw_footer(view)
         self._draw_food(game, progress, now_ms)
         self._draw_snake(game, progress)
         self._draw_debug(game, view)
@@ -334,6 +335,13 @@ class Renderer:
             text = self.fonts.text("body", c.DEBUG_TEXT_SIZE, line, c.TEXT)
             screen.blit(text, (self.board_rect.left + 6, top))
             top += text.get_height()
+
+    def _draw_footer(self, view: View) -> None:
+        """A line of small text centred in the frame below the board (not over the readout)."""
+        if view.footer and not view.stats:
+            surface = self.fonts.text("body", c.STATS_SIZE, view.footer, c.TEXT)
+            centre = (self.shape.screen_size[0] // 2, self.shape.stats_y)
+            self.screen.blit(surface, surface.get_rect(center=centre))
 
     def _draw_stats(self, view: View) -> None:
         """The frame-rate readout, small, in the frame below the board."""

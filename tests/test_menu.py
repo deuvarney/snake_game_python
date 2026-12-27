@@ -4,6 +4,7 @@ from snake.menu import (
     GRAPHICS_ROWS,
     MAIN_MENU,
     MAX_ROWS,
+    OPEN_SCORES,
     OPEN_SETTINGS,
     OPENS,
     PAGE_ROWS,
@@ -12,6 +13,7 @@ from snake.menu import (
     PLAY,
     RESUME,
     SETTINGS_ROWS,
+    TITLE_FOOTER,
     game_panel,
     more_panel,
     move_selection,
@@ -28,15 +30,15 @@ def test_there_is_no_panel_while_playing():
     assert game_panel(Status.PLAYING) is None
 
 
-def test_the_title_offers_play_and_settings_and_names_the_game():
+def test_the_title_offers_play_settings_and_scores_and_names_the_game():
     panel = game_panel(Status.READY)
     assert panel.heading == "Fake Snake"
-    assert ids(panel) == [PLAY, OPEN_SETTINGS]
-    assert [r.label for r in panel.rows] == ["Play", "Settings"]
+    assert ids(panel) == [PLAY, OPEN_SETTINGS, OPEN_SCORES]
+    assert [r.label for r in panel.rows] == ["Play", "Settings", "Scores"]
     assert panel.anchor == "top"
     assert panel.note is None  # keep it short: the snake's start cell is just below
-    keys = [k for ks, _ in panel.hints for k in ks]
-    assert "P" in keys and "M" in keys
+    assert panel.hints == ()  # the keys are in the line below the board (menu.TITLE_FOOTER)
+    assert "P: pause" in TITLE_FOOTER and "M: sound" in TITLE_FOOTER
 
 
 def test_after_losing_or_winning_you_can_play_again():
@@ -45,7 +47,7 @@ def test_after_losing_or_winning_you_can_play_again():
     assert lost.heading == "Game over"
     assert won.heading == "You won!"
     for panel in (lost, won):
-        assert ids(panel) == [PLAY, OPEN_SETTINGS]
+        assert ids(panel) == [PLAY, OPEN_SETTINGS, OPEN_SCORES]
         assert panel.rows[0].label == "Play again"
 
 
@@ -59,8 +61,8 @@ def test_the_selection_is_carried_into_the_panel():
     assert game_panel(Status.PAUSED, 2).selected == 2
 
 
-def test_every_game_panel_has_hints_for_its_keys():
-    for status in (Status.READY, Status.PAUSED, Status.LOST, Status.WON):
+def test_every_game_panel_but_the_title_has_hints_for_its_keys():
+    for status in (Status.PAUSED, Status.LOST, Status.WON):
         panel = game_panel(status)
         keys = [k for ks, _ in panel.hints for k in ks]
         assert "Enter" in keys and "UP" in keys
@@ -206,7 +208,8 @@ def test_every_row_that_opens_a_page_is_on_the_page_it_belongs_to():
     for row, page in OPENS.items():
         assert any(row in rows for rows in PAGE_ROWS.values()), row
         assert page in PAGE_ROWS and PARENT[page] in PAGE_ROWS
-    assert set(PAGE_ROWS) - {"settings"} == set(PARENT)  # every sub-page knows where Back goes
+    # every sub-page knows where Back goes (the game, for the settings, scores and initials)
+    assert set(PAGE_ROWS) - {"settings", "scores", "initials"} == set(PARENT)
     for row in (BACK,):
         assert all(rows[-1] == row for rows in PAGE_ROWS.values())
 
@@ -253,3 +256,40 @@ def test_the_more_options_page_shows_the_accessibility_switches():
     rows = {r.id: r for r in more_panel(Settings(reduced_motion=True)).rows}
     assert (rows["reduced_motion"].value, rows["reduced_motion"].can_decrease) == ("On", True)
     assert (rows["colour_blind"].value, rows["colour_blind"].can_increase) == ("Off", True)
+
+
+# --- the scores and initials pages ------------------------------------------------------------------------
+
+
+def test_the_scores_page_has_five_places_and_the_choices_of_board():
+    from snake.menu import RANK_ROWS, SCORES_ROWS, scores_panel
+    from snake.scores import Entry
+
+    table = [Entry(30, "ABC", "2026-12-27"), Entry(20, "XYZ", "2026-01-02")]
+    panel = scores_panel(Difficulty.HARD, True, table)
+    assert ids(panel) == list(SCORES_ROWS) and len(RANK_ROWS) == 5
+    assert [r.value for r in panel.rows[:2]] == ["Hard", "On"]
+    assert panel.rows[2].label == "1.  ABC   30   2026-12-27"
+    assert panel.rows[3].label == "2.  XYZ   20   2026-01-02"
+    assert panel.rows[4].label == "3.  ---"
+    assert all(r.value is None for r in panel.rows[2:])  # not choices: no arrows
+    assert panel.rows[-1].id == BACK and len(panel.rows) <= MAX_ROWS
+
+
+def test_the_initials_page_has_three_letters_a_save_and_a_skip():
+    from snake.menu import INITIALS_ROWS, SAVE_SCORE, initials_panel
+
+    panel = initials_panel("QRS", 12, 3)
+    assert ids(panel) == list(INITIALS_ROWS)
+    assert [r.value for r in panel.rows[:3]] == ["Q", "R", "S"]
+    assert all(r.can_decrease and r.can_increase for r in panel.rows[:3])  # they go round
+    assert panel.rows[3].id == SAVE_SCORE and panel.rows[-1].label == "Skip"
+    assert "12" in panel.note and panel.selected == 3 and panel.anchor == "centre"
+
+
+def test_the_game_over_note_says_how_the_score_compares_with_the_best():
+    assert game_panel(Status.LOST, score=7).note == "Final score: 7"
+    assert game_panel(Status.LOST, score=7, best=0).note == "Final score: 7"
+    assert game_panel(Status.LOST, score=7, best=7).note == "Final score: 7. New best!"
+    assert game_panel(Status.LOST, score=7, best=12).note == "Final score: 7. Best: 12"
+    assert "New best!" in game_panel(Status.WON, score=107, best=107).note

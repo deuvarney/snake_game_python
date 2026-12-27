@@ -6,7 +6,7 @@ from enum import Enum
 
 from snake import constants as c
 from snake import graphics as gfx
-from snake import shape, touch
+from snake import scores, shape, touch
 from snake.graphics import Graphics
 
 VERSION = 1
@@ -88,6 +88,7 @@ class Settings:
     speed_up: bool = False  # the snake gets faster as the score rises
     reduced_motion: bool = False  # no shake, flash, flying bits, bobbing or zooming
     colour_blind: bool = False  # blue and orange with a ringed apple, not green and red
+    initials: str = scores.DEFAULT_INITIALS  # three letters, for the next high score
 
     @property
     def master_volume(self) -> float:
@@ -135,6 +136,7 @@ class Settings:
             "speed_up": self.speed_up,
             "reduced_motion": self.reduced_motion,
             "colour_blind": self.colour_blind,
+            "initials": self.initials,
             **{name: getattr(self, name) for name in CHOICE_FIELDS},
         }
 
@@ -161,6 +163,7 @@ class Settings:
         if isinstance(volume, int) and not isinstance(volume, bool) and 0 <= volume <= 100:
             settings.volume = round(volume / VOLUME_STEP) * VOLUME_STEP
         settings.graphics = Graphics.from_dict(data.get("graphics"))
+        settings.initials = scores.clean_initials(data.get("initials"))
         for name, choices in CHOICE_FIELDS.items():
             if data.get(name) in choices:
                 setattr(settings, name, data[name])

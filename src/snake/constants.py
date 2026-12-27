@@ -194,7 +194,7 @@ KEY_SIZE = 16
 # Menu panels
 PANEL_PAD_X = 34
 PANEL_PAD_Y = 14
-PANEL_TOP = 14  # gap between the top of the board and a "top" panel
+PANEL_TOP = 8  # gap between the top of the board and a "top" panel
 PANEL_MIN_WIDTH = 428
 ROW_HEIGHT = 36
 ROW_GAP = 4
