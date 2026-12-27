@@ -1,6 +1,7 @@
 """The window, the input handling, the menus and the main loop."""
 
 import asyncio
+import datetime
 import random
 import time
 from enum import Enum
@@ -18,7 +19,8 @@ from snake.game import Direction, Game, Grid, Status
 from snake.layout import cell_rects
 from snake.menu import Panel, View
 from snake.render import Renderer
-from snake.settings import Settings, load_settings, save_settings, speed_up_interval
+from snake.scores import LETTERS, Scores, board_key, load_scores, save_scores
+from snake.settings import Difficulty, Settings, load_settings, save_settings, speed_up_interval
 from snake.shape import SHAPES, WIDE, Shape, pick, window_size
 from snake.stats import FrameStats
 from snake.storage import BrowserStore, FileStore, in_browser
@@ -56,17 +58,29 @@ class Page(Enum):
     SETTINGS = "settings"
     MORE = "more"  # these four are opened from the settings page (touch, from more; performance,
     TOUCH = "touch"  # from graphics); Back goes to the page they were opened from
+    SCORES = "scores"  # opened from the title or the game-over panel; Back returns there
+    INITIALS = "initials"  # after a game that made the table, in place of the game-over panel
     GRAPHICS = "graphics"
     PERFORMANCE = "performance"
 
 
 class App:
-    def __init__(self, sound: bool = True, store=None, window=None, dev: DevOptions | None = None):
+    def __init__(
+        self,
+        sound: bool = True,
+        store=None,
+        window=None,
+        dev: DevOptions | None = None,
+        scores_store=None,
+        today=None,
+    ):
         """sound=False skips the mixer. store is where settings are kept (see storage.py); None
         keeps none (tests use that so they never touch a player's real settings). window is the
         browser page's `window`, which is told when a swipe outside the canvas should steer; by
         default the real one in a browser, and none on the desktop. dev holds the developer
-        options (a seed, a long start, slow motion, the overlay; see dev.py), none by default."""
+        options (a seed, a long start, slow motion, the overlay; see dev.py), none by default.
+        scores_store is where the best scores are kept (none keeps none, as with store); today
+        gives the date to put against a score, as "2026-12-27"."""
         Audio.prepare(in_browser())
         pygame.init()
         pygame.display.set_caption(c.CAPTION)
@@ -77,6 +91,14 @@ class App:
         self.debug = self.dev.debug  # the developer overlay is showing
         self._dev_clock_ms = 0.0  # time as the picture sees it, which slow motion stretches
         self.settings: Settings = load_settings(store)
+        self.scores_store = scores_store
+        self.scores: Scores = load_scores(scores_store)
+        self._today = today or (lambda: datetime.date.today().isoformat())
+        self._board = (self.settings.difficulty, False)  # what the game in progress is scored as
+        self._scored = True  # the last game has been looked at for the table (none to look at yet)
+        self._pending = 0  # the score waiting for its initials
+        self._letters: list[str] = list(self.settings.initials)
+        self._scores_board = self._board  # which table the Scores page is showing
         self.shape = WIDE
         self.shape = self._wanted_shape() or WIDE
         self._build_board()
@@ -195,6 +217,7 @@ class App:
     def update(self, dt_ms: float) -> None:
         """Advance time, making a move each time a full interval has passed."""
         self._tell_page()
+        self._check_game_over()
         dt_ms /= self.dev.slow  # slow motion: everything takes longer
         if self.countdown_ms is not None:
             self.countdown_ms -= dt_ms
@@ -218,6 +241,7 @@ class App:
             self.audio.play_events(self.game.take_events())
             if self._speed_up:
                 self.interval_ms = speed_up_interval(self._base_interval_ms, self.game.score)
+        self._check_game_over()
 
     @property
     def progress(self) -> float:
@@ -239,8 +263,18 @@ class App:
         self._sync_menu()
         if self.page is not Page.GAME:
             in_game = self.game.status in (Status.PAUSED, Status.PLAYING)
+            if self.page is Page.SCORES:
+                difficulty, speed_up = self._scores_board
+                table = self.scores.table(board_key(difficulty.key, speed_up))
+                return menu.scores_panel(difficulty, speed_up, table, self.selected)
+            if self.page is Page.INITIALS:
+                return menu.initials_panel("".join(self._letters), self._pending, self.selected)
             return menu.page_panel(self.page.value, self.settings, self.selected, in_game)
-        return menu.game_panel(self.game.status, self.selected, self.game.score, self.touch_mode)
+        over = self.game.status in (Status.LOST, Status.WON)
+        best = self.scores.best(self._game_key) if over else None
+        return menu.game_panel(
+            self.game.status, self.selected, self.game.score, self.touch_mode, best
+        )
 
     def view(self) -> View:
         button = self.button_state()
@@ -257,8 +291,19 @@ class App:
             dpad_pressed=self._pad_pressed,
             joystick=self._steering_by_touch("joystick"),
             stick=self._stick.offset if self._stick.active else None,
+            footer=self._footer(),
             debug=self._debug_lines() if self.debug else None,
         )
+
+    def _footer(self) -> str | None:
+        """The key hints under the board on the title (a finger has its own note instead)."""
+        title = self.page is Page.GAME and self.game.status is Status.READY
+        return menu.TITLE_FOOTER if title and self.touch_mode == "off" else None
+
+    @property
+    def _game_key(self) -> str:
+        """The table the game in progress, or the last one, is scored in."""
+        return board_key(self._board[0].key, self._board[1])
 
     def _debug_lines(self) -> tuple[str, ...]:
         game, dev = self.game, self.dev
@@ -509,6 +554,8 @@ class App:
             # a new speed (and the speed-up choice) starts with a new game
             self._base_interval_ms = self.interval_ms = self.settings.difficulty.interval_ms
             self._speed_up = self.settings.speed_up
+            self._board = (self.settings.difficulty, self.settings.speed_up)
+            self._scored = False
             self._start_game()
             self.elapsed_ms = 0
         elif row_id == menu.RESUME:
@@ -518,6 +565,14 @@ class App:
             self._game_selected = self.selected
             self.page = Page.SETTINGS
             self.selected = 0
+        elif row_id == menu.OPEN_SCORES:
+            self._game_selected = self.selected
+            self.page = Page.SCORES
+            self.selected = 0
+            over = game.status in (Status.LOST, Status.WON)
+            self._scores_board = (
+                self._board if over else (self.settings.difficulty, self.settings.speed_up)
+            )
         elif row_id == menu.MAIN_MENU:
             game.reset()
             self.elapsed_ms = 0
@@ -542,6 +597,8 @@ class App:
         return menu.PAGE_ROWS[self.page.value]
 
     def _settings_key(self, key: int) -> None:
+        if self.page is Page.INITIALS and not self.renderer.panel_ready(self.game):
+            return  # still dying: a key hit as it happened is not an answer
         rows = self._page_rows()
         current = rows[self.selected]
         not_a_choice = (menu.BACK, *menu.OPENS)  # rows that go somewhere rather than change
@@ -590,7 +647,58 @@ class App:
         self._swipe.distance = c.SWIPE_DISTANCES[settings.swipe_feel]
         self._frame_divisor = gfx.FRAME_DIVISOR[settings.frame_rate]
 
+    def _check_game_over(self) -> None:
+        """When a game has just ended with a score that makes its table, ask for the initials, in
+        place of the game-over panel. Once a game."""
+        if self._scored or self.game.status not in (Status.LOST, Status.WON):
+            return
+        self._scored = True
+        if self.scores.qualifies(self._game_key, self.game.score):
+            self._pending = self.game.score
+            self._letters = list(self.settings.initials)
+            self._game_selected = 0  # the game-over panel, when the initials are done
+            self._return_selected.clear()
+            self.page = Page.INITIALS
+            self.selected = menu.INITIALS_ROWS.index(menu.SAVE_SCORE)
+
+    def _save_initials(self) -> None:
+        """Put the waiting score in its table with these initials, and go on to the game-over panel."""
+        initials = "".join(self._letters)
+        self.scores.add(self._game_key, self._pending, initials, self._today())
+        self.settings.initials = initials  # the next entry starts from these
+        try:
+            save_scores(self.scores, self.scores_store)
+            save_settings(self.settings, self.store)
+        except OSError:
+            pass  # still counted for this session; there is just nowhere to keep it
+        self.page = Page.GAME
+        self.selected = self._game_selected
+
+    def _change_page_row(self, name: str, step: int, wrap: bool) -> bool:
+        """The rows of the scores and initials pages, which are not settings. True if it was one."""
+        if name.startswith("letter_"):
+            slot = int(name.removeprefix("letter_"))
+            at = LETTERS.index(self._letters[slot])
+            self._letters[slot] = LETTERS[(at + step) % len(LETTERS)]
+        elif name == menu.SAVE_SCORE:
+            if wrap:  # chosen (Enter, a click), not an arrow key going past it
+                self._save_initials()
+        elif name == "scores_difficulty":
+            options = list(Difficulty)
+            difficulty, speed_up = self._scores_board
+            index = options.index(difficulty) + step
+            index = index % len(options) if wrap else min(max(index, 0), len(options) - 1)
+            self._scores_board = (options[index], speed_up)
+        elif name == "scores_speed_up":
+            difficulty, speed_up = self._scores_board
+            self._scores_board = (difficulty, not speed_up if wrap else step > 0)
+        elif not name.startswith("rank_"):
+            return False
+        return True
+
     def _change_setting(self, name: str, step: int, wrap: bool = False) -> None:
+        if self._change_page_row(name, step, wrap):
+            return
         before = self.settings.to_dict()
         self.settings.adjust(name, step, wrap)
         if self.settings.to_dict() == before:
@@ -624,6 +732,18 @@ def touch_device() -> bool:
     return coarse_pointer(platform.window)  # ty: ignore[missing-attribute]
 
 
+def scores_store():
+    """Where the best scores live, beside the settings: local storage in a browser, otherwise a
+    file in the per-user folder; None if there is no such place."""
+    if in_browser():
+        return BrowserStore("fake-snake-scores")
+    try:
+        folder = Path(pygame.system.get_pref_path("snake-game", "fake-snake"))
+    except (AttributeError, pygame.error):
+        return None
+    return FileStore(folder / "scores.json")
+
+
 def settings_store():
     """Where this player's settings live: local storage in a browser, otherwise a file in the
     per-user folder; None if there is no such place."""
@@ -638,6 +758,7 @@ def settings_store():
 
 async def main(on_first_frame=None, dev: DevOptions | None = None) -> None:
     try:
-        await App(store=settings_store(), dev=dev).run(on_first_frame)
+        app = App(store=settings_store(), dev=dev, scores_store=scores_store())
+        await app.run(on_first_frame)
     finally:
         pygame.quit()

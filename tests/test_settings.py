@@ -382,3 +382,12 @@ def test_the_interval_never_goes_below_the_floor():
         assert speed_up_interval(base, 1000) == floor
         assert speed_up_interval(base, 20) >= floor
         assert speed_up_interval(base, -5) == base  # a score below zero is not a slow-down
+
+
+def test_the_initials_are_saved_and_a_damaged_value_means_the_default():
+    store = MemoryStore()
+    save_settings(Settings(initials="QRS"), store)
+    assert load_settings(store).initials == "QRS"
+    assert Settings().initials == "AAA"
+    for bad in ("qrs", "QR", "QRST", 5, None, "Q S"):
+        assert Settings.from_dict({"initials": bad}).initials == "AAA"

@@ -19,6 +19,16 @@ def pytest_addoption(parser):
     )
 
 
+@pytest.fixture(autouse=True)
+def seeded_randomness(monkeypatch):
+    """Every unseeded `random.Random()` the game makes (the food, the bits and the face) starts
+    from the same seed, so a test cannot pass or fail by where the food happened to land. (One
+    that played into the wall, with the food straight ahead on the way, ended in the initials
+    page about one run in twenty.) A test that gives its own seed gets that one."""
+    real = random.Random
+    monkeypatch.setattr(random, "Random", lambda *seed: real(*seed) if seed else real(0))
+
+
 @pytest.fixture
 def grid():
     return Grid(c.COLUMNS, c.ROWS)

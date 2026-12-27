@@ -32,6 +32,7 @@ src/snake/particles.py flying specks for effects (position, velocity, life). No 
 src/snake/synth.py     the sound effects, made from maths (no audio files). No pygame.
 src/snake/audio.py     plays the synth sounds through the pygame mixer; silent if there is no device
 src/snake/storage.py   where settings are kept: FileStore (desktop), BrowserStore (local storage), MemoryStore. No pygame.
+src/snake/scores.py    the best scores per difficulty (and per Speed-up): Entry, Scores, load/save as JSON. No pygame.
 src/snake/settings.py  Difficulty (name -> move interval) and Settings; load/save as JSON. No pygame.
 src/snake/palette.py   the snake's and apple's colour sets: standard, and blue and orange with a ringed apple for colour-blind players. No pygame.
 src/snake/dev.py       developer options: --seed, --length, --food, --slow, --debug (or the page's ?seed=1&...), and the long snake they start with. No pygame.
@@ -60,7 +61,7 @@ docs/ROADMAP.md        what is built and what is planned
 - `Game` keeps `previous_snake` and `grew` from the last move so the renderer can slide between the two states (`motion.snake_path`). Anything new that changes the snake must keep these right.
 - Motion and animation maths goes in pure modules with unit tests; `render.py` only draws what they return.
 - The fixed-timestep loop avoids `pygame.time.set_timer`, which pygbag lacks, so the same loop runs in the browser.
-- A test checks that `snake.game`, `snake.layout`, `snake.motion`, `snake.face`, `snake.particles`, `snake.synth`, `snake.settings`, `snake.graphics`, `snake.palette`, `snake.dev`, `snake.stats`, `snake.shape`, `snake.touch`, `snake.menu` and `snake.storage` import without pygame. Keep it that way.
+- A test checks that `snake.game`, `snake.layout`, `snake.motion`, `snake.face`, `snake.particles`, `snake.synth`, `snake.settings`, `snake.graphics`, `snake.palette`, `snake.dev`, `snake.scores`, `snake.stats`, `snake.shape`, `snake.touch`, `snake.menu` and `snake.storage` import without pygame. Keep it that way.
 
 ## Conventions
 
@@ -81,6 +82,14 @@ docs/ROADMAP.md        what is built and what is planned
 - The face (`face.py`) is cosmetic: it has its own `random.Random` and never touches the game's. The renderer updates it each frame with the time since the last frame (capped at `FACE_MAX_DT_MS`), which way the head points (`motion.heading`, taken from the smoothed path so it turns gradually) and the vector to the food. Eyes follow the food, the mouth opens when food is close and ahead, the tongue flicks every few seconds (sooner near food, and after eating).
 - **Digestion is a rule, not just an animation.** Eating scores a point and puts a meal at the head (`Game.meals`, the index of the cell each is in). Each move shifts every meal one cell down the body; when one reaches the tail the tail stays put that move and the snake grows by one. So length lags eating by about the snake's length in moves. Consequences: while a meal is in the tail's cell, entering the tail's cell is a collision; the game is won when snake length plus meals equals the number of cells (the snake will fill the board once digested); `Game.grew` means "the tail stayed", not "food was eaten", and `Game.last_eaten` is the food just eaten.
 - The renderer puts a meal in cell `i` at distance `progress + i - 1` from the head (`motion.bulge_scales` makes the body wider there). The cells shift back one as the meal's index goes up one, so on the board the swelling stays where the food was eaten while the body glides through it; that is how this mechanic looks in every snake game. The eaten apple shrinks away while the head arrives and the new one grows in.
+
+## The leaderboard
+
+- `scores.py` (pure, tested) keeps the best `TABLE_SIZE` (5) scores for each **board**: a difficulty, and separately the same with Speed-up on (`board_key`: `"regular"`, `"regular+"`), because scores at different speeds cannot be compared. A tie goes below the earlier score and does not displace it from a full table (`qualifies`). Loading is tolerant: bad entries are dropped, the rest sorted and cut, damaged data is an empty table. Saved to its own store beside the settings (`scores.json`, or local storage `fake-snake-scores`; `App(scores_store=...)`, none keeps none like `store`; `today=` gives the date). A score is only ever added by `App._save_initials`.
+- **A game is scored where it was started** (`App._board`, set when Play is chosen), not where the settings are now (they can be changed from the pause menu). `App._check_game_over` runs once per game (`_scored`), from `update`, as soon as the status is lost or won; if the score `qualifies` it opens `Page.INITIALS` in place of the game-over panel, with the last initials (`Settings.initials`, kept with the settings) and Save highlighted, so Enter saves at once. Three letters set with the arrows (arcade style, no typing: WASD are arrow keys here, and a phone has no keyboard); Skip, Esc and the corner button leave the score out. Keys are ignored while the death animation hides the panel (`panel_ready`), so one pressed as the snake died is not an answer. Then the game-over panel shows how the score compares ("New best!", "Best: N").
+- `Page.SCORES` (the **Scores** row on the title and the game-over panel; the pause menu has none) shows one board's table with a choice row for the difficulty and a switch for Speed-up (what is looked at, not what is chosen: the settings do not change; `App._scores_board`). It opens on the board just played after a game, else the one in use. The score rows are plain labels with no value so they have no arrows; they are in the row list, so the highlight can land on them and Enter does nothing. These two pages are not in `Settings.adjust`: `App._change_page_row` handles their rows before it.
+- **The title's key hints moved out of the panel** into a line in the frame under the board (`menu.TITLE_FOOTER`, `View.footer`, `Renderer._draw_footer`; hidden with the frame-rate readout and for a touch player, who has a note instead). With a third row the panel would cover the snake's start cell (`test_the_title_panel_stays_clear_of_the_snakes_start_cell`), and `PANEL_TOP` went from 14 to 8 for the same reason.
+- Not built: online scores (a server, and a separate decision), a way to clear the table.
 
 ## Frame snapshots
 

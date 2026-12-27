@@ -10,6 +10,7 @@ from snake import menu, palette, touch
 from snake.app import App
 from snake.dev import DevOptions
 from snake.game import Direction, Status
+from snake.scores import load_scores
 from snake.settings import Difficulty, speed_up_interval
 from snake.shape import TALL
 from snake.stats import FrameStats
@@ -304,9 +305,10 @@ def test_arrows_move_the_highlight_on_the_title_and_wrap(app):
     app.handle(key(pygame.K_DOWN))
     assert app.panel().selected == 1
     app.handle(key(pygame.K_DOWN))
+    app.handle(key(pygame.K_DOWN))
     assert app.panel().selected == 0
     app.handle(key(pygame.K_UP))
-    assert app.panel().selected == 1
+    assert app.panel().selected == 2
     assert not app.game.running
 
 
@@ -1038,9 +1040,10 @@ def test_off_ignores_touch_completely(started):
 
 
 def test_the_title_tells_a_touch_player_how_to_steer(app):
-    assert app.panel().hints  # the keys, for a keyboard
+    assert app.view().footer == menu.TITLE_FOOTER  # the keys, for a keyboard
     app.settings.touch = "swipe"
     assert app.panel().note == "Swipe to steer"
+    assert app.view().footer is None  # fingers have no use for them
     app.settings.touch = "buttons"
     assert "arrows" in app.panel().note
 
@@ -1526,6 +1529,7 @@ def test_with_speed_up_a_higher_score_makes_the_moves_come_sooner(app):
     app.settings.speed_up = True
     app.handle(key(pygame.K_RETURN))
     assert app.interval_ms == INTERVAL
+    app.game.food = (0, 0)  # not in the snake's way: eating would change the score again
     app.game.score = 10
     app.update(INTERVAL)  # a move, which looks at the score
     assert app.interval_ms == speed_up_interval(INTERVAL, 10) < INTERVAL
@@ -1681,3 +1685,227 @@ def test_the_debug_option_starts_with_the_overlay_on_and_says_what_is_going_on()
     text = " ".join(lines)
     assert "slow x2" in text and "seed 9" in text and "length 5" in text
     assert f"{INTERVAL} ms" in text
+
+
+# --- the leaderboard ----------------------------------------------------------------------------------
+
+TODAY = "2026-12-27"
+SAVE_ROW = menu.INITIALS_ROWS.index(menu.SAVE_SCORE)
+SCORES_ROW = [r.id for r in menu.game_panel(Status.READY).rows].index(menu.OPEN_SCORES)
+
+
+def scoring_app(tmp_path):
+    return App(
+        store=FileStore(tmp_path / "settings.json"),
+        scores_store=FileStore(tmp_path / "scores.json"),
+        today=lambda: TODAY,
+    )
+
+
+def finish(app, score, status=Status.LOST):
+    """Play a game that ends with this score."""
+    app.handle(key(pygame.K_RETURN))
+    app.game.score = score
+    app.game.status = status
+    app.update(0)
+
+
+def test_a_game_that_makes_the_table_asks_for_initials_and_enter_saves_them(tmp_path):
+    app = scoring_app(tmp_path)
+    finish(app, 7)
+    assert app.page.value == "initials"
+    panel = app.panel()
+    assert panel.heading == "New high score!" and panel.selected == SAVE_ROW
+    assert "7" in panel.note
+    app.handle(key(pygame.K_RETURN))  # Save is already highlighted, with the last initials
+    assert app.page.value == "game" and app.game.status is Status.LOST
+    assert app.scores.table("regular")[0].score == 7
+    assert app.scores.table("regular")[0].initials == "AAA"
+    assert app.scores.table("regular")[0].date == TODAY
+    assert load_scores(FileStore(tmp_path / "scores.json")).best("regular") == 7
+    assert "New best" in app.panel().note and app.panel().selected == 0
+
+
+def test_a_game_with_no_score_goes_straight_to_the_game_over_panel(tmp_path):
+    app = scoring_app(tmp_path)
+    finish(app, 0)
+    assert app.page.value == "game" and app.panel().heading == "Game over"
+    assert app.scores.table("regular") == []
+
+
+def test_the_initials_are_set_with_the_arrows_and_remembered_for_next_time(tmp_path):
+    app = scoring_app(tmp_path)
+    finish(app, 4)
+    go_to_row(app, 0)
+    app.handle(key(pygame.K_RIGHT))  # A -> B
+    go_to_row(app, 1)
+    app.handle(key(pygame.K_LEFT))  # A -> Z, round the end
+    go_to_row(app, 2)
+    app.handle(key(pygame.K_RETURN))  # Enter goes round: A -> B
+    assert [r.value for r in app.panel().rows[:3]] == ["B", "Z", "B"]
+    go_to_row(app, SAVE_ROW)
+    app.handle(key(pygame.K_RIGHT))  # an arrow on Save must not save
+    assert app.page.value == "initials"
+    app.handle(key(pygame.K_RETURN))
+    assert app.scores.table("regular")[0].initials == "BZB"
+    assert App(store=FileStore(tmp_path / "settings.json")).settings.initials == "BZB"
+    finish(app, 6)  # the next time starts from them
+    assert [r.value for r in app.panel().rows[:3]] == ["B", "Z", "B"]
+
+
+def test_the_arrows_can_be_tapped_to_set_the_initials(tmp_path):
+    app = scoring_app(tmp_path)
+    finish(app, 4)
+    app.handle(press(arrow_centre(app, 0, +1)))
+    app.handle(press(arrow_centre(app, 0, +1)))
+    assert app.panel().rows[0].value == "C"
+    app.handle(press(row_centre(app, SAVE_ROW)))
+    assert app.scores.table("regular")[0].initials == "CAA"
+
+
+def test_skipping_leaves_the_score_out(tmp_path):
+    app = scoring_app(tmp_path)
+    finish(app, 9)
+    app.handle(key(pygame.K_ESCAPE))
+    assert app.page.value == "game" and app.panel().heading == "Game over"
+    assert app.scores.table("regular") == []
+    assert "Best" not in (app.panel().note or "")
+
+
+def test_the_corner_button_skips_too(tmp_path):
+    app = scoring_app(tmp_path)
+    finish(app, 9)
+    app.handle(press(pygame.Rect(c.MENU_BUTTON).center))
+    assert app.page.value == "game" and app.scores.table("regular") == []
+
+
+def test_a_score_that_does_not_make_a_full_table_asks_nothing(tmp_path):
+    app = scoring_app(tmp_path)
+    for score in (50, 40, 30, 20, 10):
+        app.scores.add("regular", score, "AAA", TODAY)
+    finish(app, 10)  # ties the lowest: not in
+    assert app.page.value == "game"
+    assert "Best: 50" in app.panel().note
+    finish(app, 11)  # beats it
+    assert app.page.value == "initials"
+
+
+def test_winning_is_scored_too(tmp_path):
+    app = scoring_app(tmp_path)
+    finish(app, 107, Status.WON)
+    assert app.page.value == "initials"
+    app.handle(key(pygame.K_RETURN))
+    assert app.panel().heading == "You won!" and "New best" in app.panel().note
+
+
+def test_each_difficulty_and_speed_up_has_its_own_table(tmp_path):
+    app = scoring_app(tmp_path)
+    app.settings.difficulty = Difficulty.HARD
+    finish(app, 5)
+    app.handle(key(pygame.K_RETURN))
+    app.settings.speed_up = True
+    app.handle(key(pygame.K_RETURN))  # Play again
+    app.game.score = 8
+    app.game.status = Status.LOST
+    app.update(0)
+    app.handle(key(pygame.K_RETURN))
+    assert [e.score for e in app.scores.table("hard")] == [5]
+    assert [e.score for e in app.scores.table("hard+")] == [8]
+    assert app.scores.table("regular") == []
+
+
+def test_a_game_is_scored_where_it_was_started_even_if_the_settings_change_after(tmp_path):
+    app = scoring_app(tmp_path)
+    app.handle(key(pygame.K_RETURN))  # started as Regular
+    app.game.pause()
+    app.settings.difficulty = Difficulty.EXPERT  # from the pause menu
+    app.game.resume()
+    app.game.score = 3
+    app.game.status = Status.LOST
+    app.update(0)
+    app.handle(key(pygame.K_RETURN))
+    assert app.scores.best("regular") == 3 and app.scores.best("expert") == 0
+
+
+def test_keys_are_not_taken_for_an_answer_while_the_snake_is_still_dying(tmp_path):
+    app = scoring_app(tmp_path)
+    finish(app, 5)
+    app.renderer._death_ms = 0.0  # the animation has just begun: the panel is not shown yet
+    assert not app.renderer.panel_ready(app.game)
+    app.handle(key(pygame.K_RETURN))
+    app.handle(key(pygame.K_UP))
+    assert app.page.value == "initials" and app.scores.table("regular") == []
+    app.renderer._death_ms = float(c.PANEL_DELAY_MS)
+    app.handle(key(pygame.K_RETURN))
+    assert app.scores.best("regular") == 5
+
+
+def test_the_scores_page_opens_from_the_title_and_goes_back_to_it(tmp_path):
+    app = scoring_app(tmp_path)
+    app.scores.add("regular", 12, "ABC", TODAY)
+    go_to_row(app, SCORES_ROW)
+    app.handle(key(pygame.K_RETURN))
+    assert app.page.value == "scores"
+    panel = app.panel()
+    assert panel.heading == "Best scores"
+    assert panel.rows[2].label.startswith("1.  ABC   12")
+    assert panel.rows[3].label == "2.  ---"
+    app.handle(key(pygame.K_ESCAPE))
+    assert app.page.value == "game" and app.panel().selected == SCORES_ROW
+
+
+def test_the_scores_page_shows_each_table_with_its_arrows(tmp_path):
+    app = scoring_app(tmp_path)
+    app.scores.add("regular", 12, "ABC", TODAY)
+    app.scores.add("hard", 30, "XYZ", TODAY)
+    app.scores.add("hard+", 40, "QRS", TODAY)
+    go_to_row(app, SCORES_ROW)
+    app.handle(key(pygame.K_RETURN))
+    assert app.panel().rows[0].value == "Regular"  # starts on the difficulty in use
+    app.handle(key(pygame.K_RIGHT))
+    assert app.panel().rows[0].value == "Hard" and "30" in app.panel().rows[2].label
+    go_to_row(app, 1)
+    app.handle(key(pygame.K_RIGHT))
+    assert app.panel().rows[1].value == "On" and "40" in app.panel().rows[2].label
+    app.handle(key(pygame.K_LEFT))
+    assert "30" in app.panel().rows[2].label
+    assert app.settings.difficulty is Difficulty.REGULAR  # looking is not choosing
+
+
+def test_the_scores_page_works_by_tapping_too(tmp_path):
+    app = scoring_app(tmp_path)
+    app.scores.add("easy", 21, "ABC", TODAY)
+    app.handle(press(row_centre(app, SCORES_ROW)))
+    assert app.page.value == "scores"
+    app.handle(press(arrow_centre(app, 0, -1)))  # Regular -> Easy
+    assert "21" in app.panel().rows[2].label
+    app.handle(press(row_centre(app, 2)))  # a score is not a button
+    assert app.page.value == "scores"
+    app.handle(press(row_centre(app, len(menu.SCORES_ROWS) - 1)))  # Back
+    assert app.page.value == "game"
+
+
+def test_scores_opened_from_the_game_over_panel_show_the_board_just_played(tmp_path):
+    app = scoring_app(tmp_path)
+    app.settings.difficulty = Difficulty.HARD
+    finish(app, 6)
+    app.handle(key(pygame.K_RETURN))  # save
+    app.settings.difficulty = Difficulty.EASY  # changed since
+    go_to_row(app, SCORES_ROW)
+    app.handle(key(pygame.K_RETURN))
+    assert app.panel().rows[0].value == "Hard" and "6" in app.panel().rows[2].label
+
+
+def test_a_scores_store_that_cannot_be_written_to_does_not_stop_the_game(tmp_path):
+    app = App(scores_store=FileStore(tmp_path / "missing" / "scores.json"), today=lambda: TODAY)
+    finish(app, 5)
+    app.handle(key(pygame.K_RETURN))
+    assert app.page.value == "game" and app.scores.best("regular") == 5  # kept for this session
+
+
+def test_the_title_shows_no_scores_until_there_are_some_and_no_store_keeps_none(app):
+    assert app.scores.tables == {}
+    finish(app, 3)
+    app.handle(key(pygame.K_RETURN))
+    assert app.scores.best("regular") == 3
+    assert App().scores.tables == {}  # a new app with no store starts empty

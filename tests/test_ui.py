@@ -13,11 +13,14 @@ from snake.menu import (
     Row,
     game_panel,
     graphics_panel,
+    initials_panel,
     more_panel,
     performance_panel,
+    scores_panel,
     settings_panel,
     touch_panel,
 )
+from snake.scores import Entry
 from snake.settings import Difficulty, Settings
 
 
@@ -95,6 +98,8 @@ def test_an_outline_makes_the_text_bigger_by_its_width(fonts):
 # --- panels --------------------------------------------------------------------------------------
 
 
+FULL_TABLE = [Entry(100 - i, "MWQ", "2026-12-27") for i in range(5)]
+
 ALL_PANELS = [
     ("title", game_panel(Status.READY)),
     ("paused", game_panel(Status.PAUSED)),
@@ -105,6 +110,9 @@ ALL_PANELS = [
     ("graphics", graphics_panel(Settings())),
     ("touch", touch_panel(Settings())),
     ("more options", more_panel(Settings())),
+    ("scores", scores_panel(Difficulty.EXPERT, True, FULL_TABLE, 2)),
+    ("scores, empty", scores_panel(Difficulty.EASY, False, [])),
+    ("initials", initials_panel("MWQ", 107, 3)),
     ("performance", performance_panel(Settings())),
     ("settings with every row", settings_panel(Settings(), len(SETTINGS_ROWS) - 1, True)),
     ("graphics on the last row", graphics_panel(Settings(show_fps=True), 6)),
@@ -382,8 +390,8 @@ def test_every_value_fits_between_its_arrows_and_clear_of_its_label(fonts):
     checked = 0
     for page, ids in menu.PAGE_ROWS.items():
         for row_id in ids:
-            if row_id == menu.BACK or row_id in menu.OPENS:
-                continue
+            if row_id == menu.BACK or row_id in menu.OPENS or page in ("scores", "initials"):
+                continue  # (those two pages are not settings: tests/test_menu.py has their rows)
             settings = Settings()
             for _ in range(12):  # goes round every choice (volume has 11)
                 settings.adjust(row_id, +1, wrap=True)
@@ -414,3 +422,11 @@ def test_the_panels_kept_are_bounded_as_the_highlight_moves_about(fonts, canvas,
                     panel = settings_panel(Settings(difficulty, True, volume), selected)
                     ui.draw_panel(canvas, fonts, panel, board)
     assert 0 < len(fonts._panels) <= ui.PANEL_CACHE_SIZE
+
+
+def test_the_title_footer_fits_under_the_narrowest_board(fonts):
+    from snake.menu import TITLE_FOOTER
+    from snake.shape import TALL
+
+    text = fonts.text("body", c.STATS_SIZE, TITLE_FOOTER, c.TEXT)
+    assert text.get_width() <= TALL.screen_size[0] - 2 * TALL.side_margin

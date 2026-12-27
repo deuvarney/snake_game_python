@@ -7,6 +7,7 @@ rows (buttons or choices), which row is selected, and the keys to show at the bo
 from dataclasses import dataclass
 
 from snake import graphics as gfx
+from snake import scores as board
 from snake import shape, touch
 from snake.game import Direction, Status
 from snake.settings import GRAPHICS_PREFIX, Difficulty, Settings
@@ -19,6 +20,7 @@ MAIN_MENU = "menu"
 BACK = "back"
 OPEN_GRAPHICS = "graphics"
 OPEN_MORE = "open_more"
+OPEN_SCORES = "open_scores"
 
 
 @dataclass(frozen=True)
@@ -53,6 +55,7 @@ class View:
     button_hot: bool = False  # the mouse is over it
     countdown: tuple[int, float] | None = None  # (the number to show, how far through it, 0 to 1)
     stats: str | None = None  # the frame-rate readout, when it is turned on
+    footer: str | None = None  # a line of small text in the frame under the board
     debug: tuple[str, ...] | None = None  # developer mode: the overlay's lines of text, or none
     dpad: bool = False  # draw the on-screen arrows
     dpad_pressed: Direction | None = None  # the arrow a finger is on
@@ -69,6 +72,10 @@ PAUSE_HINT = (("P",), "Pause")
 SOUND_HINT = (("M",), "Sound")
 
 
+# The title had its key hints in the panel, but with a third row (Scores) the panel would cover the
+# snake's start cell, so they are a line in the frame below the board.
+TITLE_FOOTER = "Arrows: move   Enter: select   P: pause   M: sound"
+
 TOUCH_NOTES = {
     "swipe": "Swipe to steer",
     "buttons": "Use the arrows to steer",
@@ -81,11 +88,25 @@ def move_selection(selected: int, step: int, count: int) -> int:
     return (selected + step) % count
 
 
+def _result(score: int, best: int | None) -> str:
+    """The game-over note: the score, and how it stands against the best on its board."""
+    if not best:
+        return f"Final score: {score}"
+    if score >= best:
+        return f"Final score: {score}. New best!"
+    return f"Final score: {score}. Best: {best}"
+
+
 def game_panel(
-    status: Status, selected: int = 0, score: int = 0, touch_mode: str = "off"
+    status: Status,
+    selected: int = 0,
+    score: int = 0,
+    touch_mode: str = "off",
+    best: int | None = None,
 ) -> Panel | None:
     """The title, pause or game-over panel for the game's status; none while playing.
-    touch_mode ("swipe", "buttons" or "off") changes how the title says to steer."""
+    touch_mode ("swipe", "buttons" or "off") changes how the title says to steer. best is the
+    best score on the board the game was played on, for the game-over note."""
     if status is Status.PLAYING:
         return None
     if status is Status.PAUSED:
@@ -98,6 +119,7 @@ def game_panel(
     rows = (
         Row(PLAY, "Play again" if status in (Status.LOST, Status.WON) else "Play"),
         Row(OPEN_SETTINGS, "Settings"),
+        Row(OPEN_SCORES, "Scores"),
     )
     if status is Status.WON:
         return Panel(
@@ -106,7 +128,7 @@ def game_panel(
             selected,
             tone="win",
             anchor="centre",
-            note=f"You filled the whole board. Final score: {score}",
+            note=f"You filled the whole board. {_result(score, best)}",
             hints=(MOVE, SELECT, SOUND_HINT),
         )
     if status is Status.LOST:
@@ -116,12 +138,12 @@ def game_panel(
             selected,
             tone="lose",
             anchor="centre",
-            note=f"Final score: {score}",
+            note=_result(score, best),
             hints=(MOVE, SELECT, SOUND_HINT),
         )
     if touch_mode in TOUCH_NOTES:  # fingers, not keys: the key hints would not help
         return Panel("Fake Snake", rows, selected, note=TOUCH_NOTES[touch_mode])
-    return Panel("Fake Snake", rows, selected, hints=(MOVE, SELECT, PAUSE_HINT, SOUND_HINT))
+    return Panel("Fake Snake", rows, selected)
 
 
 # --- the settings pages -------------------------------------------------------------------------
@@ -133,6 +155,8 @@ def game_panel(
 
 SETTINGS = "settings"
 MORE = "more"
+SCORES = "scores"
+INITIALS = "initials"
 TOUCH = "touch"
 GRAPHICS = "graphics"
 PERFORMANCE = "performance"
@@ -150,6 +174,11 @@ SETTINGS_ROWS = (
     OPEN_MORE,
     BACK,
 )
+RANK_ROWS = tuple(f"rank_{i}" for i in range(1, board.TABLE_SIZE + 1))  # shown, and do nothing
+LETTER_ROWS = tuple(f"letter_{i}" for i in range(board.INITIALS_LENGTH))
+SAVE_SCORE = "save_score"
+SCORES_ROWS = ("scores_difficulty", "scores_speed_up", *RANK_ROWS, BACK)
+INITIALS_ROWS = (*LETTER_ROWS, SAVE_SCORE, BACK)
 MORE_ROWS = (OPEN_TOUCH, "turn_sound", "reduced_motion", "colour_blind", BACK)
 TOUCH_ROWS = ("touch", "pad_side", "pad_size", "swipe_feel", BACK)
 GRAPHICS_ROWS = (
@@ -167,6 +196,8 @@ PERFORMANCE_ROWS = (
 PAGE_ROWS = {
     SETTINGS: SETTINGS_ROWS,
     MORE: MORE_ROWS,
+    SCORES: SCORES_ROWS,
+    INITIALS: INITIALS_ROWS,
     TOUCH: TOUCH_ROWS,
     GRAPHICS: GRAPHICS_ROWS,
     PERFORMANCE: PERFORMANCE_ROWS,
@@ -180,6 +211,10 @@ OPENS = {
 PARENT = {MORE: SETTINGS, TOUCH: MORE, GRAPHICS: SETTINGS, PERFORMANCE: GRAPHICS}  # where Back goes
 
 SETTINGS_WIDTH = 520  # wide enough for the longest note, so the pages never change size
+
+
+_DIFFICULTIES = tuple(d.key for d in Difficulty)
+_DIFFICULTY_NAMES = {d.key: d.label for d in Difficulty}
 
 
 def _switch(row_id: str, label: str, on: bool) -> Row:
@@ -260,6 +295,47 @@ def more_panel(settings: Settings, selected: int = 0) -> Panel:
         Row(BACK, "Back"),
     ]
     return _page("More options", rows, selected, MORE_NOTE)
+
+
+def scores_panel(
+    difficulty: Difficulty, speed_up: bool, table: list[board.Entry], selected: int = 0
+) -> Panel:
+    """The best scores for one difficulty (and with or without Speed-up), five places."""
+    rows = [
+        _choice(
+            "scores_difficulty", "Difficulty", _DIFFICULTIES, difficulty.key, _DIFFICULTY_NAMES
+        ),
+        _switch("scores_speed_up", "Speed-up", speed_up),
+    ]
+    for place, row_id in enumerate(RANK_ROWS):
+        if place < len(table):
+            entry = table[place]
+            label = f"{place + 1}.  {entry.initials}   {entry.score}   {entry.date}".rstrip()
+            rows.append(Row(row_id, label))  # no value: it is not a choice, so no arrows
+        else:
+            rows.append(Row(row_id, f"{place + 1}.  ---"))
+    rows.append(Row(BACK, "Back"))
+    note = "Scores are kept for each difficulty, and for Speed-up, apart."
+    return _page("Best scores", rows, selected, note)
+
+
+def initials_panel(letters: str, score: int, selected: int = 0) -> Panel:
+    """Three letters to put against a score that made the table, set like an arcade machine's."""
+    rows = [
+        Row(row_id, f"Letter {i + 1}", letter, can_decrease=True, can_increase=True)
+        for i, (row_id, letter) in enumerate(zip(LETTER_ROWS, letters, strict=True))
+    ]
+    rows += [Row(SAVE_SCORE, "Save"), Row(BACK, "Skip")]
+    return Panel(
+        "New high score!",
+        tuple(rows),
+        selected,
+        tone="win",
+        note=f"Score: {score}. Choose your initials.",
+        hints=(MOVE, CHANGE, SELECT),
+        anchor="centre",
+        min_width=SETTINGS_WIDTH,
+    )
 
 
 TOUCH_NOTE = "Auto swipes once a touch screen is detected."
