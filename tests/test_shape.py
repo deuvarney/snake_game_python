@@ -8,10 +8,13 @@ import pytest
 
 from snake import constants as c
 from snake.app import App
+from snake.app import Page as ScreenPage
 from snake.game import Status
-from snake.menu import game_panel
+from snake.menu import GRAPHICS_ROWS, game_panel
 from snake.render import Renderer
-from snake.shape import SHAPES, TALL, WIDE, choose, window_size
+from snake.settings import Settings, save_settings
+from snake.shape import SHAPES, TALL, WIDE, choose, pick, tall_for, window_size
+from snake.storage import MemoryStore
 
 
 def test_the_wide_shape_is_what_the_constants_describe():
@@ -146,6 +149,27 @@ PHONE = (390, 844)
 SIDEWAYS = (844, 390)
 
 
+def test_the_page_is_asked_to_fit_its_canvas_as_soon_as_the_window_is_made():
+    """The page fits its 1 x 1 starting canvas once, which on a slow load can be before the game
+    sets its size; the game asks again (a squeezed board made clicks miss, 1 load in 10 in CI)."""
+    page = Page(*PHONE)
+    App(sound=False, window=page)
+    assert page.refits == 1
+
+
+def test_a_page_that_cannot_refit_is_no_problem():
+    page = types.SimpleNamespace(innerWidth=390, innerHeight=844)  # no window_resize at all
+    App(sound=False, window=page)
+
+    def broken():
+        raise RuntimeError("no canvas")
+
+    App(
+        sound=False,
+        window=types.SimpleNamespace(innerWidth=390, innerHeight=844, window_resize=broken),
+    )
+
+
 def test_the_desktop_window_is_always_the_wide_board():
     app = App(sound=False)
     assert app.shape is WIDE
@@ -154,11 +178,11 @@ def test_the_desktop_window_is_always_the_wide_board():
 
 def test_a_phone_held_upright_gets_the_tall_board_from_the_start():
     app = App(sound=False, window=Page(*PHONE))
-    assert app.shape is TALL
-    assert pygame.display.get_surface().get_size() == TALL.screen_size
-    assert (app.game.grid.columns, app.game.grid.rows) == (TALL.columns, TALL.rows)
-    assert app.game.snake == [TALL.start]
-    assert app.renderer.shape is TALL
+    assert app.shape == tall_for(*PHONE)
+    assert pygame.display.get_surface().get_size() == app.shape.screen_size
+    assert (app.game.grid.columns, app.game.grid.rows) == (app.shape.columns, app.shape.rows)
+    assert app.game.snake == [app.shape.start]
+    assert app.renderer.shape == app.shape
 
 
 def test_turning_the_phone_on_the_title_changes_the_board():
@@ -169,10 +193,10 @@ def test_turning_the_phone_on_the_title_changes_the_board():
     assert app.shape is WIDE
     assert pygame.display.get_surface().get_size() == WIDE.screen_size
     assert (app.game.grid.columns, app.game.grid.rows) == (WIDE.columns, WIDE.rows)
-    assert page.refits == 1  # the page was asked to fit its canvas to the new size
+    assert page.refits == 2  # at the start, and again for the new size
     page.innerWidth, page.innerHeight = PHONE
     app.update(c.SHAPE_CHECK_MS)
-    assert app.shape is TALL
+    assert app.shape == tall_for(*PHONE)
 
 
 def test_the_title_does_not_look_at_the_page_every_frame():
@@ -180,7 +204,7 @@ def test_the_title_does_not_look_at_the_page_every_frame():
     app = App(sound=False, window=page)
     page.innerWidth, page.innerHeight = SIDEWAYS
     app.update(c.SHAPE_CHECK_MS // 4)
-    assert app.shape is TALL
+    assert app.shape.name == "tall"
 
 
 def test_the_shape_never_changes_during_a_game():
@@ -190,9 +214,9 @@ def test_the_shape_never_changes_during_a_game():
     game = app.game
     page.innerWidth, page.innerHeight = SIDEWAYS
     app.update(c.SHAPE_CHECK_MS * 3)
-    assert app.shape is TALL
+    assert app.shape.name == "tall"
     assert app.game is game  # the same game, not a new one
-    assert pygame.display.get_surface().get_size() == TALL.screen_size
+    assert pygame.display.get_surface().get_size() == app.shape.screen_size
 
 
 def test_pausing_then_turning_the_phone_leaves_the_paused_game_alone():
@@ -202,7 +226,7 @@ def test_pausing_then_turning_the_phone_leaves_the_paused_game_alone():
     app.game.pause()
     page.innerWidth, page.innerHeight = SIDEWAYS
     app.update(c.SHAPE_CHECK_MS * 3)
-    assert app.shape is TALL
+    assert app.shape.name == "tall"
     assert app.game.status is Status.PAUSED
 
 
@@ -222,6 +246,116 @@ def test_play_again_after_turning_the_phone_starts_a_game_on_the_new_board():
 
 def test_the_corner_button_follows_the_tall_board():
     app = App(sound=False, window=Page(*PHONE))
-    x, y, w, h = TALL.menu_button
+    x, y, w, h = app.shape.menu_button
     assert app._over_button((x + w // 2, y + h // 2))
     assert not app._over_button((c.MENU_BUTTON[0] + 5, c.MENU_BUTTON[1] + 5))  # the wide one's
+
+
+# --- the setting -----------------------------------------------------------------------------
+
+
+def test_every_choice_but_auto_names_a_shape():
+    from snake.shape import CHOICES
+
+    assert CHOICES[0] == "auto"
+    assert set(CHOICES[1:]) == set(SHAPES)
+
+
+def forced(choice, window=None):
+    store = MemoryStore()
+    save_settings(Settings(board_shape=choice), store)
+    return App(sound=False, store=store, window=window)
+
+
+def test_wide_stays_wide_on_a_phone_held_upright():
+    app = forced("wide", Page(*PHONE))
+    assert app.shape is WIDE
+
+
+def test_tall_is_tall_on_a_phone_held_sideways():
+    app = forced("tall", Page(*SIDEWAYS))
+    assert app.shape.name == "tall"
+
+
+def test_tall_can_be_chosen_on_the_desktop_where_auto_is_always_wide():
+    assert forced("auto").shape is WIDE
+    app = forced("tall")
+    assert app.shape.name == "tall"
+    assert pygame.display.get_surface().get_size() == TALL.screen_size
+
+
+def test_a_forced_shape_does_not_follow_the_phone_being_turned():
+    page = Page(*PHONE)
+    app = forced("tall", page)
+    page.innerWidth, page.innerHeight = SIDEWAYS
+    app.update(c.SHAPE_CHECK_MS)
+    assert app.shape.name == "tall"
+
+
+def test_choosing_a_shape_in_the_menu_changes_the_board_when_back_on_the_title():
+    app = App(sound=False)  # the desktop, which is wide on Auto
+    assert app.shape is WIDE
+    app.page = ScreenPage.GRAPHICS
+    app.selected = GRAPHICS_ROWS.index("board_shape")
+    app.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RIGHT))  # Auto -> Wide
+    app.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RIGHT))  # Wide -> Tall
+    assert app.settings.board_shape == "tall"
+    assert app.shape is WIDE  # not at once: it is a new window and a new game
+    app.page = ScreenPage.GAME
+    app.update(c.SHAPE_CHECK_MS)
+    assert app.shape.name == "tall"
+
+
+def test_a_shape_chosen_in_a_paused_game_waits_for_the_next_game():
+    app = App(sound=False)
+    app.game.start()
+    game = app.game
+    app.settings.board_shape = "tall"
+    app.game.pause()
+    app.update(c.SHAPE_CHECK_MS * 3)
+    assert app.shape is WIDE and app.game is game
+    app.game.status = Status.LOST
+    app.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))  # Play again
+    assert app.shape.name == "tall"
+
+
+# --- how many rows the tall board has ---------------------------------------------------------
+
+PHONES = [(390, 844), (412, 892), (412, 915), (360, 780), (393, 851), (412, 780), (375, 667)]
+
+
+@pytest.mark.parametrize("size", PHONES)
+def test_the_tall_board_fills_a_phones_screen_and_never_overflows_it(size):
+    width, height = size
+    shape = tall_for(width, height)
+    canvas_w, canvas_h = shape.screen_size
+    scale = width / canvas_w  # the page fits the board to the width
+    assert canvas_h * scale <= height + 0.5, "taller than the screen: it would be shrunk"
+    if shape.rows < c.TALL_MAX_ROWS:  # not capped, so it reaches near the bottom
+        assert canvas_h * scale >= 0.9 * height, f"only {canvas_h * scale / height:.0%} of it"
+
+
+def test_a_taller_screen_gets_more_rows_within_limits():
+    rows = [tall_for(400, h).rows for h in range(600, 1200, 20)]
+    assert rows == sorted(rows)
+    assert min(rows) == c.TALL_ROWS and max(rows) == c.TALL_MAX_ROWS
+    assert tall_for(0, 0) == TALL  # no size to go by
+
+
+def test_the_phones_that_are_taller_than_13_rows_get_the_extra_rows():
+    assert tall_for(412, 892).rows > c.TALL_ROWS  # a Pixel 7 Pro with no toolbar showing
+
+
+def test_a_tall_board_in_use_stays_for_a_small_change_in_height_but_not_a_big_one():
+    current = tall_for(412, 892)
+    assert pick(412, 892 - 60, current, "auto") == current  # a toolbar, about a row
+    assert pick(412, 892 - 200, current, "auto").rows < current.rows
+    assert pick(412, 892 + 3000, current, "auto").rows == c.TALL_MAX_ROWS
+
+
+def test_pick_follows_the_setting_and_otherwise_the_window():
+    assert pick(390, 844, WIDE, "wide") == WIDE
+    assert pick(844, 390, WIDE, "tall") == TALL  # wide window, tall board: the shortest
+    assert pick(390, 844, WIDE, "tall") == tall_for(390, 844)
+    assert pick(390, 844, WIDE, "auto") == tall_for(390, 844)
+    assert pick(844, 390, tall_for(390, 844), "auto") == WIDE

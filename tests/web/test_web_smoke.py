@@ -245,10 +245,10 @@ def snake_height(image):
 
 
 def test_a_swipe_that_starts_outside_the_canvas_steers_on_a_phone(site, tmp_path):
-    """Held upright, a phone shows the tall board with a little page above and below it. A swipe
+    """Held upright, a phone shows the tall board with a sliver of page above and below it. A swipe
     that starts in that page is passed on to the game (see web/page.tmpl). The snake starts
     heading right; swiping down from above the canvas must turn it down."""
-    from snake.shape import TALL
+    from snake.shape import tall_for
 
     pygame.init()
     pygame.display.set_mode((1, 1))
@@ -271,9 +271,10 @@ def test_a_swipe_that_starts_outside_the_canvas_steers_on_a_phone(site, tmp_path
         )
         page.wait_for_timeout(1500)
         box = page.locator("canvas#canvas").bounding_box()
-        assert box["y"] > 60, "the phone's canvas should leave room above it"
-        assert tuple(page.evaluate("[canvas.width, canvas.height]")) == TALL.screen_size
-        scale = box["width"] / TALL.screen_size[0]
+        assert box["y"] > 8, "the phone's canvas should leave some page above it"
+        shape = tall_for(page.viewport_size["width"], page.viewport_size["height"])
+        assert tuple(page.evaluate("[canvas.width, canvas.height]")) == shape.screen_size
+        scale = box["width"] / shape.screen_size[0]
 
         def inside(point):
             return (box["x"] + point[0] * scale, box["y"] + point[1] * scale)
@@ -290,7 +291,7 @@ def test_a_swipe_that_starts_outside_the_canvas_steers_on_a_phone(site, tmp_path
         title = panel_layout(
             Fonts(),
             game_panel(Status.READY, touch_mode="swipe"),
-            pygame.Rect(TALL.board_origin, (TALL.board_width, TALL.board_height)),
+            pygame.Rect(shape.board_origin, (shape.board_width, shape.board_height)),
         )
         # Play, then swipe at once: the snake runs into the wall in about two seconds, and a phone
         # screenshot takes a good fraction of one on a slow machine, so nothing is taken between.
@@ -308,10 +309,10 @@ def test_a_swipe_that_starts_outside_the_canvas_steers_on_a_phone(site, tmp_path
         dpr = (
             image.get_width() / page.viewport_size["width"]
         )  # a phone's screenshot is in device pixels
-        row = cell_rects(TALL.columns, TALL.rows, c.CELL_SIZE, c.GAP, TALL.board_origin)[
-            TALL.start[1]
+        row = cell_rects(shape.columns, shape.rows, c.CELL_SIZE, c.GAP, shape.board_origin)[
+            shape.start[1]
         ]
-        _, top_of_cell, _, cell_height = row[TALL.start[0]]
+        _, top_of_cell, _, cell_height = row[shape.start[0]]
         level = (box["y"] + (top_of_cell + cell_height / 2) * scale) * dpr
         height = snake_height(image)
         assert height > level + 10, (
@@ -397,7 +398,7 @@ def test_a_phone_gets_a_tall_board_that_follows_it_when_it_is_turned(site, tmp_p
     """Held upright a phone is a tall, narrow screen: the board is tall to fill it, becomes the
     wide board when the phone is turned sideways, and fits the screen again when turned back.
     (Turned back, the page once stayed as wide as the sideways board and the game overflowed.)"""
-    from snake.shape import TALL, WIDE
+    from snake.shape import WIDE, tall_for
 
     console = []
     upright, sideways = {"width": 390, "height": 844}, {"width": 844, "height": 390}
@@ -441,8 +442,10 @@ def test_a_phone_gets_a_tall_board_that_follows_it_when_it_is_turned(site, tmp_p
             teal = [_is_teal(shot.get_at((x, y))) for x in xs for y in ys]
             return box, sum(teal) / len(teal) > 0.3
 
-        box, teal = settled(TALL, upright, "the upright phone did not get the tall board")
-        assert box["height"] > 0.7 * upright["height"]  # it fills the screen, not a strip in it
+        box, teal = settled(
+            tall_for(390, 844), upright, "the upright phone did not get the tall board"
+        )
+        assert box["height"] > 0.9 * upright["height"]  # it fills the screen, not a strip in it
         assert teal
 
         page.set_viewport_size(sideways)
@@ -450,7 +453,52 @@ def test_a_phone_gets_a_tall_board_that_follows_it_when_it_is_turned(site, tmp_p
         assert teal
 
         page.set_viewport_size(upright)
-        box, teal = settled(TALL, upright, "turning back did not give the tall board again")
+        box, teal = settled(
+            tall_for(390, 844), upright, "turning back did not give the tall board again"
+        )
         assert teal
+        assert not any("Traceback" in line for line in console), console
+        browser.close()
+
+
+@pytest.mark.parametrize(
+    ("choice", "viewport", "shape"),
+    [
+        ("wide", {"width": 390, "height": 844}, "wide"),  # a phone held upright, but Wide chosen
+        ("tall", {"width": 844, "height": 390}, "tall"),  # held sideways, but Tall chosen
+    ],
+)
+def test_a_board_shape_chosen_in_settings_wins_over_the_phone(
+    site, tmp_path, choice, viewport, shape
+):
+    """The setting is kept in the browser and read when the game starts."""
+    from snake.shape import SHAPES
+
+    console = []
+    with sync_api.sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context = browser.new_context(viewport=viewport, has_touch=True, is_mobile=True)
+        context.add_init_script(
+            "localStorage.setItem('fake-snake-settings', "
+            f"JSON.stringify({{version: 1, board_shape: '{choice}'}}))"
+        )
+        page = context.new_page()
+        page.on("console", lambda message: console.append(message.text))
+        page.goto(site)
+        wait_for(
+            page,
+            lambda: not page.locator("#splash").count(),
+            "the loading screen never went away",
+            console,
+        )
+        wait_for(
+            page,
+            lambda: tuple(page.evaluate(CANVAS_BOX)["size"]) == SHAPES[shape].screen_size,
+            f"{choice} was chosen but the board is {page.evaluate(CANVAS_BOX)['size']}",
+            console,
+            seconds=20,
+        )
+        box = page.evaluate(CANVAS_BOX)
+        assert box["width"] <= viewport["width"] + 1 and box["height"] <= viewport["height"] + 1
         assert not any("Traceback" in line for line in console), console
         browser.close()

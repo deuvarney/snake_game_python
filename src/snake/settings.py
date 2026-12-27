@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 
 from snake import graphics as gfx
-from snake import touch
+from snake import shape, touch
 from snake.graphics import Graphics
 
 VERSION = 1
@@ -49,6 +49,7 @@ CHOICE_FIELDS: dict[str, tuple[str, ...]] = {
     "pad_size": touch.PAD_SIZES,
     "swipe_feel": touch.SWIPE_FEELS,
     "frame_rate": gfx.FRAME_RATES,
+    "board_shape": shape.CHOICES,
 }
 # Those that are on or off: the name a row adjusts it by -> the field it is kept in.
 SWITCH_FIELDS = {"sound": "sound", "turn_sound": "turn_sound", "fps": "show_fps"}
@@ -67,6 +68,9 @@ class Settings:
     pad_side: str = "right"  # which corner the on-screen arrows are in
     pad_size: str = "medium"
     swipe_feel: str = "medium"  # how sensitive swipes are
+    board_shape: str = (
+        "auto"  # "auto" follows the page (tall on a phone held upright), or wide or tall
+    )
 
     @property
     def master_volume(self) -> float:
