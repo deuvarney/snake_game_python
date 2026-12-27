@@ -8,6 +8,7 @@ A pygame-ce Snake game. Python 3.12+ (developed on 3.14), managed with uv.
 uv run python src/main.py      # play
 uv run python src/main.py --seed 1 --length 30 --food 11,8 --slow 3 --debug   # developer options
 uv run pytest                  # tests, headless (dummy SDL drivers)
+uv run pytest tests/test_snapshots.py --update-snapshots   # redraw the stored pictures, after a change you meant
 uv run ruff check .            # lint
 uv run ruff format .           # format
 uv run ty check                # types: src/ and tools/, as Python 3.12 (what the browser runs)
@@ -44,7 +45,7 @@ src/snake/sprites.py   surfaces drawn once at start: the board and the apple
 src/snake/render.py    drawing each frame
 src/snake/app.py       window, input handling, main loop, fixed-timestep clock
 src/snake/constants.py tuning values: sizes, timing, colours, text positions
-tests/                 conftest.py selects the dummy SDL drivers before pygame loads; tests/web/ is the browser smoke test (marker `web`, off by default)
+tests/                 conftest.py selects the dummy SDL drivers before pygame loads; tests/snapshots/ holds the pictures test_snapshots.py compares against; tests/web/ is the browser smoke test (marker `web`, off by default)
 tools/                 build_web.py (the web build, then adds the app files and stamps the service worker), make_icon.py (draws the icons in web/), make_screenshots.py (draws docs/screenshots/ and web/preview.png from the real game)
 web/                   page.tmpl (the loading page pygbag fills in, with the share-preview tags), manifest.webmanifest, sw.js (the service worker), icon.png and the app icons, preview.png (the link-preview picture)
 .github/workflows/     test.yml, pages.yml
@@ -80,6 +81,12 @@ docs/ROADMAP.md        what is built and what is planned
 - The face (`face.py`) is cosmetic: it has its own `random.Random` and never touches the game's. The renderer updates it each frame with the time since the last frame (capped at `FACE_MAX_DT_MS`), which way the head points (`motion.heading`, taken from the smoothed path so it turns gradually) and the vector to the food. Eyes follow the food, the mouth opens when food is close and ahead, the tongue flicks every few seconds (sooner near food, and after eating).
 - **Digestion is a rule, not just an animation.** Eating scores a point and puts a meal at the head (`Game.meals`, the index of the cell each is in). Each move shifts every meal one cell down the body; when one reaches the tail the tail stays put that move and the snake grows by one. So length lags eating by about the snake's length in moves. Consequences: while a meal is in the tail's cell, entering the tail's cell is a collision; the game is won when snake length plus meals equals the number of cells (the snake will fill the board once digested); `Game.grew` means "the tail stayed", not "food was eaten", and `Game.last_eaten` is the food just eaten.
 - The renderer puts a meal in cell `i` at distance `progress + i - 1` from the head (`motion.bulge_scales` makes the body wider there). The cells shift back one as the meal's index goes up one, so on the board the swelling stays where the food was eaten while the body glides through it; that is how this mechanic looks in every snake game. The eaten apple shrinks away while the head arrives and the new one grows in.
+
+## Frame snapshots
+
+- `tests/test_snapshots.py` draws a dozen screens offscreen (the title wide and tall, settings, the paused count, a corner, a meal, a long snake, the debug overlay, the colour-blind colours, dying, game over, won) from seeded scenes and compares them with `tests/snapshots/*.png`. A change to how anything looks makes one fail, and the same change shows up in the pull request as a changed picture.
+- They are compared with a tolerance (`CHANNEL_TOLERANCE` of 255 per colour, `BAD_PIXEL_SHARE` of the picture), because smoothing and text can differ by a shade between machines (these were made on an Apple-silicon Mac, CI is Linux). A failure writes what it drew and a white-on-black picture of where it differs to a temporary folder named in the message.
+- **After a change you meant, run `--update-snapshots`, then look at the pictures** (not only the test result) before committing them. A scene is a `scene()` (a renderer and a game with fixed random sources) and `frames()` at fixed times; keep new ones deterministic, and keep panels off the part of the board you want to see. One test checks a scene draws the same twice.
 
 ## Developer mode
 
