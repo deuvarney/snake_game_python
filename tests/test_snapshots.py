@@ -20,9 +20,10 @@ from snake import constants as c
 from snake import dev
 from snake.game import Direction, Game, Grid, Status
 from snake.layout import cell_rects
-from snake.menu import View, game_panel, settings_panel
+from snake.menu import TITLE_FOOTER, View, game_panel, initials_panel, scores_panel, settings_panel
 from snake.render import Renderer
-from snake.settings import Settings
+from snake.scores import Entry
+from snake.settings import Difficulty, Settings
 from snake.shape import TALL, WIDE
 
 SNAPSHOTS = Path(__file__).parent / "snapshots"
@@ -107,7 +108,7 @@ def place(game, snake, previous=None, food=(10, 7), meals=()):
 def test_the_title(check):
     renderer, game = scene()
     game.food = (9, 6)
-    view = View(game_panel(Status.READY), "Regular")
+    view = View(game_panel(Status.READY), "Regular", footer=TITLE_FOOTER)
     frames(renderer, game, 3, view)
     check("title", renderer.screen)
 
@@ -115,7 +116,7 @@ def test_the_title(check):
 def test_the_title_on_a_tall_board(check):
     renderer, game = scene(TALL)
     game.food = (5, 11)
-    view = View(game_panel(Status.READY), "Regular")
+    view = View(game_panel(Status.READY), "Regular", footer=TITLE_FOOTER)
     frames(renderer, game, 3, view)
     check("title_tall", renderer.screen)
 
@@ -125,6 +126,21 @@ def test_the_settings_page(check):
     view = View(settings_panel(Settings()), "Regular", button="close")
     frames(renderer, game, 3, view)
     check("settings", renderer.screen)
+
+
+def test_the_best_scores_page(check):
+    renderer, game = scene()
+    table = [Entry(42, "ABC", "2026-12-20"), Entry(31, "XYZ", "2026-12-23"), Entry(12, "QRS", "")]
+    view = View(scores_panel(Difficulty.HARD, True, table), "Regular", button="close")
+    frames(renderer, game, 3, view)
+    check("scores", renderer.screen)
+
+
+def test_the_initials_page(check):
+    renderer, game = scene()
+    view = View(initials_panel("MWQ", 42, 3), "Regular", button="close")
+    frames(renderer, game, 3, view)
+    check("initials", renderer.screen)
 
 
 def test_a_paused_game_with_the_get_ready_count(check):

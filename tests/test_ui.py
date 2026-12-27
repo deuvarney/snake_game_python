@@ -422,3 +422,11 @@ def test_the_panels_kept_are_bounded_as_the_highlight_moves_about(fonts, canvas,
                     panel = settings_panel(Settings(difficulty, True, volume), selected)
                     ui.draw_panel(canvas, fonts, panel, board)
     assert 0 < len(fonts._panels) <= ui.PANEL_CACHE_SIZE
+
+
+def test_the_title_footer_fits_under_the_narrowest_board(fonts):
+    from snake.menu import TITLE_FOOTER
+    from snake.shape import TALL
+
+    text = fonts.text("body", c.STATS_SIZE, TITLE_FOOTER, c.TEXT)
+    assert text.get_width() <= TALL.screen_size[0] - 2 * TALL.side_margin
