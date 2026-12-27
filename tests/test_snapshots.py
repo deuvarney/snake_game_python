@@ -284,3 +284,17 @@ def test_obstacles_and_a_bonus(check):
     game.bonus, game.bonus_left = (9, 6), 11
     frames(renderer, game, 3, View(difficulty="Regular", button="menu"))
     check("obstacles_bonus", renderer.screen)
+
+
+def test_the_tilted_camera(check):
+    renderer, game = scene()
+    renderer.camera = "tilted"
+    game.start()
+    place(
+        game,
+        [(5, 3), (5, 4), (4, 4), (3, 4), (2, 4)],
+        previous=[(5, 4), (4, 4), (3, 4), (2, 4), (1, 4)],
+        food=(10, 7),
+    )
+    frames(renderer, game, 2, View(difficulty="Regular", button="menu"), progress=0.5)
+    check("tilted", renderer.screen)

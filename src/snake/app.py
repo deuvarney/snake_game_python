@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pygame
 
+from snake import adapt, fullscreen, keys, menu, touch
 from snake import constants as c
 from snake import dev as developer
-from snake import fullscreen, keys, menu, touch
 from snake import graphics as gfx
 from snake.audio import Audio
 from snake.dev import DevOptions
@@ -66,6 +66,7 @@ class Page(Enum):
     GRAPHICS = "graphics"
     PERFORMANCE = "performance"
     KEYS = "keys"  # from more: a key of your own for each direction
+    EXPERIMENTS = "experiments"  # from extras: things being tried, each off by default
     VARIANTS = "variants"  # from extras: walls, obstacles, bonus food
     EXTRAS = "extras"  # from more: what is not a setting (clearing the scores)
 
@@ -130,6 +131,8 @@ class App:
         self.mouse: tuple[int, int] | None = None  # where the pointer last was
         self.countdown_ms: float | None = None  # time left of the get-ready count after a pause
         self._confirm_clear = False  # Clear scores has been asked once and waits for a second
+        self._auto = adapt.AutoQuality(top=len(gfx.PRESET_ORDER) - 1)  # experimental auto quality
+        self._auto_key: object = None  # what the auto level was last worked out from
         self._waiting_key: str | None = None  # the direction listening for its key (Keyboard page)
         self._key_note: str | None = None  # why the last key was refused
         self._own_keys: dict[int, Direction] = {}  # the keys players added, by key code
@@ -214,7 +217,7 @@ class App:
             frame += 1
             waited_ms += period
             if drawing:
-                self.stats.add(waited_ms, drawn_ms)
+                self.note_frame(waited_ms, drawn_ms)
                 waited_ms = 0.0
             # After a long stall (a dragged window, say) move at most once, not in a burst.
             dt = min(period, self.interval_ms)
@@ -315,7 +318,7 @@ class App:
             button,
             hot,
             self._countdown_view(),
-            self.stats.text(len(self.game.snake)) if self.settings.show_fps else None,
+            self._stats_text() if self.settings.show_fps else None,
             dpad=self._steering_by_touch("buttons"),
             dpad_pressed=self._pad_pressed,
             joystick=self._steering_by_touch("joystick"),
@@ -323,6 +326,12 @@ class App:
             footer=self._footer(),
             debug=self._debug_lines() if self.debug else None,
         )
+
+    def _stats_text(self) -> str:
+        text = self.stats.text(len(self.game.snake))
+        if self.settings.auto_quality:
+            text += f"   auto {gfx.PRESET_ORDER[self._auto.level]}"
+        return text
 
     def _footer(self) -> str | None:
         """The key hints under the board on the title (a finger has its own note instead)."""
@@ -685,7 +694,13 @@ class App:
         """Hand the settings to whatever draws, plays and listens by them."""
         settings = self.settings
         self.audio.apply(settings)
-        self.renderer.graphics = settings.graphics
+        self.renderer.camera = settings.camera
+        self.renderer.tiled_scaling = settings.fast_scaling
+        key = (settings.auto_quality, tuple(settings.graphics.to_dict().items()))
+        if key != self._auto_key:
+            self._auto_key = key
+            self._auto.restart()  # a new choice starts again from the top
+        self.renderer.graphics = self._effective_graphics()
         self.renderer.reduced_motion = settings.reduced_motion
         self.renderer.set_palette("colour_blind" if settings.colour_blind else "standard")
         self.renderer.pad_side = settings.pad_side
@@ -698,6 +713,26 @@ class App:
                 self._own_keys[pygame.key.key_code(name)] = Direction[direction.upper()]
             except (ValueError, KeyError):
                 pass  # a name this pygame does not know: the key just does nothing
+
+    def note_frame(self, period_ms: float, draw_ms: float) -> None:
+        """A frame was drawn: the time since the last one drawn, and how long drawing took. Feeds
+        the readout and, with Auto quality on, the choice of quality."""
+        self.stats.add(period_ms, draw_ms)
+        if self.settings.auto_quality and self._auto.add(period_ms, draw_ms):
+            self.renderer.graphics = self._effective_graphics()
+
+    def _effective_graphics(self) -> gfx.Graphics:
+        """The graphics to draw with: the player's, or with Auto quality on and drawing slow, the
+        preset for the level it has stepped down to (never richer than the player's own)."""
+        mine = self.settings.graphics
+        if not self.settings.auto_quality or self._auto.level >= self._auto.top:
+            return mine
+        preset = mine.preset
+        rank = gfx.PRESET_ORDER.index(preset) if preset in gfx.PRESET_ORDER else self._auto.top
+        level = min(self._auto.level, rank)
+        if level == rank:
+            return mine
+        return gfx.Graphics.from_dict(gfx.PRESETS[gfx.PRESET_ORDER[level]])
 
     def _check_game_over(self) -> None:
         """When a game has just ended with a score that makes its table, ask for the initials, in

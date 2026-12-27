@@ -53,7 +53,9 @@ def speed_up_interval(base_ms: int, score: int) -> int:
 # The settings that are one of a list of choices, cheapest or smallest first: name -> choices.
 WALLS = ("solid", "wrap")
 OBSTACLES = tuple(OBSTACLE_SHARE)  # off, few, many
+CAMERAS = ("flat", "tilted")
 CHOICE_FIELDS: dict[str, tuple[str, ...]] = {
+    "camera": CAMERAS,
     "walls": WALLS,
     "obstacles": OBSTACLES,
     "touch": touch.MODES,
@@ -72,6 +74,8 @@ SWITCH_FIELDS = {
     "reduced_motion": "reduced_motion",
     "colour_blind": "colour_blind",
     "bonus_food": "bonus_food",
+    "auto_quality": "auto_quality",
+    "fast_scaling": "fast_scaling",
 }
 
 
@@ -98,6 +102,9 @@ class Settings:
     walls: str = "solid"  # variants, read when a game starts: "wrap" makes the walls doors
     obstacles: str = "off"  # "few" or "many" deadly blocks on the board
     bonus_food: bool = False  # a timed extra food now and then
+    auto_quality: bool = False  # experimental: lower the quality when drawing is slow
+    fast_scaling: bool = False  # experimental: scale the snake's layer down in tiles
+    camera: str = "flat"  # experimental: "tilted" shows the board from an angle
     key_bindings: dict[str, str] = field(default_factory=dict)  # direction -> extra key's name
 
     @property
@@ -147,6 +154,8 @@ class Settings:
             "reduced_motion": self.reduced_motion,
             "colour_blind": self.colour_blind,
             "bonus_food": self.bonus_food,
+            "auto_quality": self.auto_quality,
+            "fast_scaling": self.fast_scaling,
             "initials": self.initials,
             "keys": dict(self.key_bindings),
             **{name: getattr(self, name) for name in CHOICE_FIELDS},
@@ -169,6 +178,8 @@ class Settings:
             "reduced_motion",
             "colour_blind",
             "bonus_food",
+            "auto_quality",
+            "fast_scaling",
         ):
             if isinstance(data.get(field_name), bool):
                 setattr(settings, field_name, data[field_name])

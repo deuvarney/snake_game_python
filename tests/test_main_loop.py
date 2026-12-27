@@ -2204,3 +2204,68 @@ def test_changing_a_variant_in_the_pause_menu_waits_for_the_next_game(started):
     started.game.pause()
     started.settings.walls = "wrap"
     assert not started.game.wrap
+
+
+# --- experiments --------------------------------------------------------------------------------
+
+EXPERIMENTS_ROW = menu.EXTRAS_ROWS.index(menu.OPEN_EXPERIMENTS)
+
+
+def open_experiments(app):
+    open_page(app, MORE_PAGE_ROW)
+    go_to_row(app, EXTRAS_ROW)
+    app.handle(key(pygame.K_RETURN))
+    go_to_row(app, EXPERIMENTS_ROW)
+    app.handle(key(pygame.K_RETURN))
+    assert app.page.value == "experiments"
+
+
+def slow_frames(app, draw_ms, seconds):
+    for _ in range(int(seconds * 1000 / 16)):
+        app.note_frame(16.0, draw_ms)
+
+
+def test_the_experiments_are_off_to_begin_with_and_the_page_changes_them(app):
+    open_experiments(app)
+    assert [r.value for r in app.panel().rows[:3]] == ["Off", "Off", "Flat"]
+    app.handle(key(pygame.K_RIGHT))
+    app.handle(key(pygame.K_DOWN))
+    app.handle(key(pygame.K_RIGHT))
+    app.handle(key(pygame.K_DOWN))
+    app.handle(key(pygame.K_RIGHT))
+    assert app.settings.auto_quality and app.settings.fast_scaling
+    assert app.settings.camera == "tilted"
+    assert app.renderer.camera == "tilted" and app.renderer.tiled_scaling
+
+
+def test_auto_quality_does_nothing_unless_asked_for(app):
+    slow_frames(app, 40.0, 10)
+    assert app.renderer.graphics == app.settings.graphics
+
+
+def test_auto_quality_steps_the_drawing_down_when_it_is_slow_and_never_touches_the_setting(app):
+    app.settings.auto_quality = True
+    app._apply_settings()
+    before = app.settings.graphics.to_dict()
+    slow_frames(app, 30.0, 6)
+    assert app.renderer.graphics.preset == "low"
+    assert app.settings.graphics.to_dict() == before  # what is saved is the player's choice
+    assert "auto low" in (app.view().stats or "") or not app.settings.show_fps
+
+
+def test_auto_quality_never_draws_richer_than_the_player_chose(app):
+    app.settings.auto_quality = True
+    app.settings.graphics.use_preset("low")
+    app._apply_settings()
+    slow_frames(app, 30.0, 6)
+    assert app.renderer.graphics.preset == "low"
+
+
+def test_turning_auto_quality_off_or_changing_the_graphics_starts_again_at_the_top(app):
+    app.settings.auto_quality = True
+    app._apply_settings()
+    slow_frames(app, 30.0, 3)
+    assert app.renderer.graphics != app.settings.graphics
+    app.settings.auto_quality = False
+    app._apply_settings()
+    assert app.renderer.graphics == app.settings.graphics

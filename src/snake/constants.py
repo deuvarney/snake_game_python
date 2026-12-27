@@ -272,3 +272,18 @@ BONUS_LAYERS = [
     (0.30, 0.90, (255, 236, 150)),
     (0.12, 1.00, (255, 252, 225)),
 ]
+
+# Auto quality (experimental): step down when drawing averages over AUTO_DOWN_MS across a window,
+# step up after AUTO_UP_AFTER windows in a row under AUTO_UP_MS. The gap keeps it from flickering.
+AUTO_DOWN_MS = 10.0
+AUTO_UP_MS = 5.5
+AUTO_WINDOW_MS = 1000.0
+AUTO_UP_AFTER = 5
+
+# Tilted camera (experimental): the board is seen from an angle, the far edge narrower.
+TILT_FAR = 0.7  # the far edge's width, as a share of the near edge's
+TILT_STRIP = 3  # pixel rows taken at a time
+
+# Fast scaling (experimental): the snake's layer is scaled down in tiles of this many pixels,
+# only where something was drawn.
+SCALE_TILE = 64

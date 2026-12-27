@@ -87,6 +87,9 @@ class Renderer:
         self._shake_ms = 0.0
         self.rects = rects
         self._dt_ms = 0
+        self.camera = "flat"  # "tilted" shows the board from an angle (experimental)
+        self.tiled_scaling = False  # scale the snake's layer down only where it was drawn on
+        self._tilt_plan: list[tuple[int, int, int, int, int]] | None = None
         self._wrap: tuple[int, int] | None = None  # the board's size while a wrapped snake is drawn
         self._debug_path: list[tuple[float, float]] = []  # what the snake was drawn along
         self._debug_shade: pygame.Surface | None = None
@@ -183,6 +186,8 @@ class Renderer:
         self._draw_snake(game, progress)
         self._draw_debug(game, view)
         self._draw_particles()
+        if self.camera == "tilted":
+            self._tilt()
         self._draw_dpad(view)
         self._draw_joystick(view)
         if game.paused:
@@ -376,6 +381,46 @@ class Renderer:
                 sprite, (max(2, round(w * scale)), max(2, round(h * scale)))
             )
         self.screen.blit(sprite, sprite.get_rect(center=centre))
+
+    def _tilt(self) -> None:
+        """Show the board from an angle: the far edge is narrower and its rows are squeezed
+        together (experimental). What is on the board stays flat on it, drawn as before, and is
+        then taken a strip of rows at a time and squeezed. The frame colour fills what is left."""
+        left, top = self.shape.board_origin
+        area = pygame.Rect(
+            0, top, self.screen.get_width(), self.shape.board_height + c.BOARD_DEPTH + 8
+        )
+        if self._tilt_plan is None:
+            self._tilt_plan = self._plan_tilt(area.w, area.h)
+        world = self.screen.subsurface(area).copy()
+        self.screen.fill(c.FRAME, area)
+        for source_y, source_h, width, out_y, out_h in self._tilt_plan:
+            strip = world.subsurface((0, source_y, area.w, source_h))
+            piece = pygame.transform.smoothscale(strip, (width, out_h))
+            self.screen.blit(piece, (area.left + (area.w - width) // 2, area.top + out_y))
+
+    @staticmethod
+    def _plan_tilt(width: int, height: int) -> list[tuple[int, int, int, int, int]]:
+        """For each strip of rows: where it is in the flat picture, how wide it comes out, and
+        where and how tall. Worked out once. Rows far away are narrower and take less height;
+        the near edge stays where it was."""
+        far, step = c.TILT_FAR, c.TILT_STRIP
+
+        def down(y: float) -> float:  # how far down the picture a flat row y comes out
+            t = y / height
+            return height * (far * t + (1 - far) * t * t / 2)
+
+        total = down(height)
+        shift = height - total  # the near edge stays at the bottom
+        plan = []
+        for y in range(0, height, step):
+            h = min(step, height - y)
+            out_top, out_bottom = round(shift + down(y)), round(shift + down(y + h))
+            narrow = far + (1 - far) * (y + h / 2) / height
+            plan.append(
+                (y, h, max(1, round(width * narrow)), out_top, max(1, out_bottom - out_top))
+            )
+        return plan
 
     def _board_for(self, game: Game) -> pygame.Surface:
         """The board; with a dashed edge when the walls are doors."""
@@ -596,13 +641,53 @@ class Renderer:
                 self._draw_mouth(layer, head, facing, origin)
             self._draw_eyes(layer, head, facing, origin)
 
-        picture = layer if scale == 1 else pygame.transform.smoothscale(layer, area.size)
-        if flash > 0:
-            picture.fill((int(210 * flash),) * 3, special_flags=pygame.BLEND_RGB_ADD)
         if wrap:
             self.screen.set_clip(self.board_rect)  # what crossed an edge shows only on the board
-        self.screen.blit(picture, area.topleft)
+        if self.tiled_scaling and scale > 1:
+            self._blit_tiles(layer, discs, area, scale, flash)
+        else:
+            picture = layer if scale == 1 else pygame.transform.smoothscale(layer, area.size)
+            if flash > 0:
+                picture.fill((int(210 * flash),) * 3, special_flags=pygame.BLEND_RGB_ADD)
+            self.screen.blit(picture, area.topleft)
         self.screen.set_clip(None)
+
+    def _blit_tiles(self, layer, discs, area, scale, flash) -> None:
+        """The same as scaling the whole layer down, but only the square tiles something was drawn
+        in. A long snake leaves much of its box empty, and scaling the empty part was a good part
+        of the frame. The scaling is a whole number of layer pixels to one, so a tile comes out
+        exactly as it would have in the whole picture."""
+        tile = c.SCALE_TILE
+        # Every few discs will do, with room for the ones skipped: a disc's size (the biggest it
+        # swells to), its shadow and edge, and the gap to the next one used.
+        step = 4
+        used = discs[::step]
+        gap = step * (math.dist(discs[0][:2], discs[1][:2]) if len(discs) > 1 else 0)
+        reach = (
+            (c.BODY_RADIUS * (1 + c.BULGE_SIZE) + 3) * scale + max(c.SHADOW_OFFSET) * scale + gap
+        )
+        touched: set[tuple[int, int]] = set()
+        size = tile * scale
+        for x, y, _ in used:
+            for tx in range(int((x - reach) // size), int((x + reach) // size) + 1):
+                for ty in range(int((y - reach) // size), int((y + reach) // size) + 1):
+                    touched.add((tx, ty))
+        # the head's face and tongue reach past the discs
+        hx, hy, _ = discs[0]
+        far = (c.HEAD_RADIUS + c.TONGUE_LENGTH) * scale
+        for tx in range(int((hx - far) // size), int((hx + far) // size) + 1):
+            for ty in range(int((hy - far) // size), int((hy + far) // size) + 1):
+                touched.add((tx, ty))
+        for tx, ty in touched:
+            left, top = tx * tile, ty * tile
+            width, height = min(tile, area.w - left), min(tile, area.h - top)
+            if left < 0 or top < 0 or width <= 0 or height <= 0:
+                continue
+            source = layer.subsurface((left * scale, top * scale, width * scale, height * scale))
+            picture = pygame.transform.smoothscale(source, (width, height))
+            if flash > 0:
+                picture.fill((int(210 * flash),) * 3, special_flags=pygame.BLEND_RGB_ADD)
+            self.screen.blit(picture, (area.left + left, area.top + top))
 
     @staticmethod
     def _fold(cells, widths, columns, rows):
