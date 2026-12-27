@@ -16,7 +16,7 @@ from snake.layout import cell_rects
 from snake.menu import Panel, View
 from snake.render import Renderer
 from snake.settings import Settings, load_settings, save_settings
-from snake.shape import SHAPES, WIDE, Shape, choose, window_size
+from snake.shape import SHAPES, WIDE, Shape, pick, window_size
 from snake.stats import FrameStats
 from snake.storage import BrowserStore, FileStore, in_browser
 from snake.touch import (
@@ -100,38 +100,43 @@ class App:
         rects = cell_rects(shape.columns, shape.rows, c.CELL_SIZE, c.GAP, shape.board_origin)
         self.game = Game(Grid(shape.columns, shape.rows), shape.start)
         self.renderer = Renderer(self.screen, rects, shape=shape)
+        self._refit_page()
+
+    def _refit_page(self) -> None:
+        """Ask the page to fit its canvas to the window now. The page starts the canvas at 1 x 1
+        and fits it once, which on a slow load can happen before the game has set its real size,
+        leaving it squeezed (measured: a 692 x 554 board shown 554 x 554, so clicks missed what
+        they were on) with nothing to fit it again. Quietly nothing on the desktop."""
+        fit = getattr(self._window, "window_resize", None)
+        if fit is None:
+            return
+        try:
+            fit()
+        except Exception:
+            pass
 
     def _wanted_shape(self) -> Shape | None:
         """The shape the setting asks for: wide or tall as chosen, or on Auto the one that suits
         the page's window (the tall one on a phone held upright). None on Auto when there is no
         page to ask (the desktop), which keeps the shape in use."""
         choice = self.settings.board_shape
-        if choice in SHAPES:
-            return SHAPES[choice]
         size = window_size(self._window)
-        if size is None:
-            return None
-        return SHAPES[choose(*size, self.shape.name)]
+        if size is None:  # no page to ask: Wide or Tall as chosen, and on Auto, as it is
+            return SHAPES.get(choice)
+        return pick(*size, self.shape, choice)
 
     def _fit_shape(self) -> None:
         """Take the board shape that is wanted now, if it is not the one in use. That is a new
         window and a new game, so it is only done between games: on the title, and when a new
         game is chosen."""
         wanted = self._wanted_shape()
-        if wanted is None or wanted is self.shape:
+        if wanted is None or wanted == self.shape:
             return
         self.shape = wanted
         self._build_board()
         self._apply_settings()
         self.elapsed_ms = 0
         self._menu_status = self.game.status
-        if self._window is not None:
-            fit = getattr(self._window, "window_resize", None)  # the page refits its canvas
-            if fit is not None:
-                try:
-                    fit()
-                except Exception:
-                    pass
 
     # --- the loop ------------------------------------------------------------------------
 

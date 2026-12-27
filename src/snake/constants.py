@@ -22,7 +22,14 @@ MENU_BUTTON = (SCREEN_WIDTH - MARGIN - MENU_BUTTON_SIZE[0], HUD_HEIGHT // 2 - 13
 # is tall, above WIDE_ABOVE it is wide, and in between whichever it was (so it does not flip back
 # and forth). Checked on the title every SHAPE_CHECK_MS, and when a game starts; never mid-game.
 TALL_COLUMNS = 8
+# How many rows the tall board has depends on how tall the screen is (see shape.tall_for): enough
+# to fill it, never fewer than TALL_ROWS or more than TALL_MAX_ROWS. A phone's screen is much taller
+# than 8 x 13 cells are, and the board is scaled to the screen's width, so a fixed 13 left a gap.
 TALL_ROWS = 13
+TALL_MAX_ROWS = 16
+TALL_ROWS_SLACK = (
+    2  # a window that was already tall changes rows only when it wants this many more or fewer
+)
 # The frame at the sides of the tall board. A phone's width is what limits the size of the board,
 # so every pixel of frame there is a pixel off each cell; the bottom keeps MARGIN for the board's edge.
 TALL_SIDE_MARGIN = 10

@@ -68,7 +68,7 @@ class Shape:
 
 WIDE = Shape("wide", c.COLUMNS, c.ROWS)
 TALL = Shape("tall", c.TALL_COLUMNS, c.TALL_ROWS, c.TALL_SIDE_MARGIN)
-SHAPES = {shape.name: shape for shape in (WIDE, TALL)}
+SHAPES = {shape.name: shape for shape in (WIDE, TALL)}  # TALL is the shortest tall board
 CHOICES = ("auto", *SHAPES)  # the setting: follow the page's size, or always one of the shapes
 
 
@@ -84,6 +84,33 @@ def choose(width: float, height: float, current: str = WIDE.name) -> str:
     if ratio > c.WIDE_ABOVE:
         return WIDE.name
     return current if current in SHAPES else WIDE.name
+
+
+def tall_for(width: float, height: float) -> Shape:
+    """The tall board for a window of this size: as many rows as make the board about as tall,
+    for its width, as the window is. The page scales the board to the window's width (or its
+    height if that is smaller), so rows that do not reach the bottom of a phone's long screen leave
+    a gap, and more than it has room for would shrink every cell."""
+    if width <= 0 or height <= 0:
+        return TALL
+    board_width = TALL.screen_size[0]
+    wanted_height = board_width * height / width
+    rows = int((wanted_height - c.HUD_HEIGHT - c.MARGIN + c.GAP) // (c.CELL_SIZE + c.GAP))
+    rows = min(max(rows, c.TALL_ROWS), c.TALL_MAX_ROWS)
+    return Shape("tall", TALL.columns, rows, TALL.side_margin)
+
+
+def pick(width: float, height: float, current: Shape, choice: str = "auto") -> Shape:
+    """The shape to use for a window: the one the setting names, or on Auto the one `choose`
+    gives. A tall board already in use stays unless the window now wants a clearly different
+    number of rows, so a little change in the window's height (a toolbar) does not rebuild it."""
+    name = choose(width, height, current.name) if choice == "auto" else choice
+    if name != TALL.name:
+        return WIDE
+    shape = tall_for(width, height)
+    if current.name == TALL.name and abs(shape.rows - current.rows) < c.TALL_ROWS_SLACK:
+        return current
+    return shape
 
 
 def window_size(window: Any) -> tuple[float, float] | None:
