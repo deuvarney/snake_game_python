@@ -535,6 +535,93 @@ def test_reduced_effects_make_fewer_bits(renderer, game):
     assert 0 < counts["reduced"] < counts["full"]
 
 
+def test_reduced_motion_stops_the_shake_the_flash_and_the_flying_bits(renderer, game):
+    renderer.reduced_motion = True
+    game.status = Status.LOST
+    renderer.draw(game, 1.0, 0)
+    renderer.draw(game, 1.0, 16)
+    assert renderer.particles.items == [] and renderer._shake_offset() == (0, 0)
+
+
+def test_reduced_motion_stops_the_white_flash_when_dying(renderer, game):
+    long_straight_snake(game)
+    game.status = Status.LOST
+    brightness = {}
+    for reduced in (True, False):
+        renderer._death_ms = None
+        renderer._last_status = Status.PLAYING
+        renderer.reduced_motion = reduced
+        renderer.draw(game, 1.0, 0)
+        renderer.draw(game, 1.0, 16)
+        brightness[reduced] = sum(renderer.screen.get_at(centre(renderer, (6, 4)))[:3])
+    assert brightness[False] > brightness[True] + 150
+
+
+def test_reduced_motion_stops_the_win_confetti_and_the_apple_bursting(renderer, game):
+    renderer.reduced_motion = True
+    game.status = Status.WON
+    renderer.draw(game, 1.0, 0)
+    assert renderer.particles.items == []
+    game.status = Status.PLAYING
+    renderer._last_status = Status.PLAYING
+    game.snake = [(7, 4), (6, 4)]
+    game.previous_snake = [(6, 4), (5, 4)]
+    game.meals = [0]
+    game.last_eaten = (7, 4)
+    game.score = 1
+    game.food = (10, 6)
+    renderer.draw(game, 0.1, 0)
+    renderer.draw(game, 0.9, 16)
+    assert renderer.particles.items == []
+
+
+def test_with_reduced_motion_the_apple_does_not_bob(renderer, game):
+    renderer.reduced_motion = True
+    game.food = (10, 6)
+    x, y = renderer._cell_centre(game.food)
+    area = (x - 24, y - 30, 48, 48)
+    pictures = []
+    for now in (0, 600, 1250):
+        renderer.draw(game, 1.0, now)
+        pictures.append(pygame.image.tobytes(renderer.screen.subsurface(area), "RGB"))
+    assert pictures[0] == pictures[1] == pictures[2]
+    renderer.reduced_motion = False
+    renderer.draw(game, 1.0, 0)
+    first = pygame.image.tobytes(renderer.screen.subsurface(area), "RGB")
+    renderer.draw(game, 1.0, 600)
+    assert pygame.image.tobytes(renderer.screen.subsurface(area), "RGB") != first
+
+
+def test_the_colour_blind_palette_changes_the_snake_and_the_apple(renderer, game):
+    long_straight_snake(game)
+    game.food = (0, 8)
+    renderer.draw(game, 1.0, 0)
+    standard_body = renderer.screen.get_at(centre(renderer, (6, 4)))
+    standard_apple = renderer.apple
+    renderer.set_palette("colour_blind")
+    renderer.draw(game, 1.0, 0)
+    body = renderer.screen.get_at(centre(renderer, (6, 4)))
+    assert body.b > body.r and body.b > body.g  # blue, where it was green
+    assert standard_body.g > standard_body.b
+    assert renderer.apple is not standard_apple
+    assert renderer.apple.get_width() > standard_apple.get_width()  # room for the ring
+    renderer.set_palette("colour_blind")  # the same again does not make another
+    kept = renderer.apple
+    renderer.set_palette("colour_blind")
+    assert renderer.apple is kept
+    renderer.set_palette("standard")
+    assert renderer.apple.get_width() == standard_apple.get_width()
+
+
+def test_the_colour_blind_apple_has_a_white_ring_round_it(renderer):
+    renderer.set_palette("colour_blind")
+    apple = renderer.apple
+    middle = apple.get_height() // 2
+    ring = [apple.get_at((x, middle)) for x in range(apple.get_width())]
+    assert any(p.a > 200 and min(p[:3]) > 240 for p in ring)  # white
+    assert any(p.a > 200 and max(p[:3]) < 60 for p in ring)  # and a dark edge outside it
+
+
 def test_without_smooth_edges_the_snake_is_drawn_at_one_to_one(renderer, game):
     long_straight_snake(game)
     renderer.graphics = gfx.Graphics(smooth_edges="off")

@@ -6,7 +6,7 @@ import pygame
 import pytest
 
 from snake import constants as c
-from snake import menu, touch
+from snake import menu, palette, touch
 from snake.app import App
 from snake.game import Direction, Status
 from snake.settings import Difficulty, speed_up_interval
@@ -1547,3 +1547,27 @@ def test_speed_up_chosen_in_the_pause_menu_waits_for_the_next_game(started):
     started.game.resume()
     started.update(INTERVAL)
     assert started.interval_ms == INTERVAL
+
+
+# --- accessibility ------------------------------------------------------------------------------------
+
+
+def test_reduced_motion_and_the_colour_blind_colours_reach_the_renderer_at_once(app):
+    assert not app.renderer.reduced_motion and app.renderer.palette is palette.STANDARD
+    open_page(app, MORE_PAGE_ROW)
+    go_to_row(app, menu.MORE_ROWS.index("reduced_motion"))
+    app.handle(key(pygame.K_RIGHT))
+    assert app.settings.reduced_motion and app.renderer.reduced_motion
+    go_to_row(app, menu.MORE_ROWS.index("colour_blind"))
+    app.handle(key(pygame.K_RIGHT))
+    assert app.renderer.palette is palette.COLOUR_BLIND
+    app.handle(key(pygame.K_LEFT))
+    assert app.renderer.palette is palette.STANDARD
+
+
+def test_the_accessibility_settings_are_applied_when_the_game_starts(tmp_path):
+    first = settings_app(tmp_path)
+    first._change_setting("reduced_motion", +1)
+    first._change_setting("colour_blind", +1)
+    second = settings_app(tmp_path)
+    assert second.renderer.reduced_motion and second.renderer.palette is palette.COLOUR_BLIND

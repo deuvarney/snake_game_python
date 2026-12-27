@@ -2,6 +2,7 @@
 
 import math
 import random
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 Colour = tuple[int, int, int]
@@ -42,7 +43,7 @@ class Particles:
         self,
         x: float,
         y: float,
-        colours: list[Colour],
+        colours: Sequence[Colour],
         count: int,
         speed: tuple[float, float] = (50, 170),
         life_ms: tuple[float, float] = (380, 720),

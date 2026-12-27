@@ -6,6 +6,7 @@ from snake import constants as c
 from snake import touch
 from snake.game import Direction
 from snake.layout import Rect
+from snake.palette import STANDARD, Palette
 from snake.shape import WIDE, Shape
 
 _SCALE = 4  # sprites are drawn this much larger, then scaled down, to smooth the edges
@@ -79,23 +80,21 @@ def make_board(rects: list[list[Rect]], shape: Shape = WIDE) -> pygame.Surface:
     return surface
 
 
-def make_apple(radius: int) -> pygame.Surface:
-    """A shaded red apple with a stalk and a leaf, on a transparent background."""
-    size = radius * 2 + 4
+def make_apple(radius: int, palette: Palette = STANDARD) -> pygame.Surface:
+    """A shaded apple with a stalk and a leaf, on a transparent background. In a palette with a
+    ring (the colour-blind one) a bright ring with a dark edge goes round it."""
+    margin = c.APPLE_RING * 2 + 2 if palette.ring else 0  # room for the ring and its edge
+    size = radius * 2 + 4 + 2 * margin
     big = pygame.Surface((size * _SCALE, size * _SCALE), pygame.SRCALPHA)
     big.fill((0, 0, 0, 0))
     centre = (size * _SCALE / 2, size * _SCALE / 2 + radius * _SCALE * 0.12)
     r = radius * _SCALE
-    layers = [
-        (1.00, 0.00, (110, 16, 24)),
-        (0.94, 0.15, (176, 30, 36)),
-        (0.80, 0.40, (214, 52, 48)),
-        (0.60, 0.65, (238, 96, 80)),
-        (0.30, 0.90, (255, 170, 150)),
-        (0.12, 1.00, (255, 235, 225)),
-    ]
+    if palette.ring:
+        edge, bright = palette.ring
+        pygame.draw.circle(big, edge, centre, r + (c.APPLE_RING + 1) * _SCALE)
+        pygame.draw.circle(big, bright, centre, r + c.APPLE_RING * _SCALE)
     lx, ly = c.LIGHT
-    for scale, shift, colour in layers:
+    for scale, shift, colour in palette.apple:
         pos = (centre[0] + lx * r * 0.55 * shift, centre[1] + ly * r * 0.55 * shift)
         pygame.draw.circle(big, colour, pos, r * scale)
     # Stalk and leaf.

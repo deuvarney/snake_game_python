@@ -2,10 +2,12 @@
 
 import math
 import random
+from collections.abc import Sequence
 
 import pygame
 
 from snake import constants as c
+from snake import palette as palettes
 from snake.face import Face
 from snake.game import Game, Status
 from snake.graphics import Graphics
@@ -37,7 +39,7 @@ from snake.sprites import (
 from snake.touch import dpad_buttons, joystick_centre
 from snake.ui import Fonts, draw_menu_button, draw_panel, draw_text
 
-Layers = list[tuple[float, float, c.Colour]]
+Layers = Sequence[tuple[float, float, c.Colour]]
 
 
 def _uniform_steps(centres_x, centres_y):
@@ -82,12 +84,14 @@ class Renderer:
         self.centres_y = [row[0][1] + row[0][3] / 2 for row in rects]
         self._affine = _uniform_steps(self.centres_x, self.centres_y)
         self.graphics = Graphics()  # how much to draw; the app sets this from the settings
+        self.reduced_motion = False  # no shake, flash, flying bits, bobbing or zooming
+        self.palette = palettes.STANDARD  # the colours of the snake and the apple
         self._scale = c.SUPERSAMPLE  # the snake's drawing size this frame (1 without smooth edges)
         self._shade: pygame.Surface | None = None  # the pause dimming, made once
         self._layer: pygame.Surface | None = None  # the snake's drawing layer, reused each frame
 
         self.board = make_board(rects, shape)
-        self.apple = make_apple(c.FOOD_RADIUS)
+        self.apple = make_apple(c.FOOD_RADIUS, self.palette)
         self.apple_shadow = make_blob_shadow(c.FOOD_RADIUS)
         self.pad_side = "right"  # where the on-screen arrows are, and how big; the app sets these
         self.pad_size = "medium"
@@ -95,6 +99,13 @@ class Renderer:
         self._joystick_sprites: dict[int, tuple] = {}  # the same for the joystick
         self.fonts = Fonts()
         self.board_rect = pygame.Rect(*shape.board_origin, shape.board_width, shape.board_height)
+
+    def set_palette(self, name: str) -> None:
+        """Use the named palette (see palette.py). The apple is drawn again, once, if it changed."""
+        palette = palettes.get(name)
+        if palette is not self.palette:
+            self.palette = palette
+            self.apple = make_apple(c.FOOD_RADIUS, palette)
 
     # --- coordinates ---------------------------------------------------------------
 
@@ -174,9 +185,9 @@ class Renderer:
             head = self._pixels((game.head[0] + 0.5, game.head[1] + 0.5))
             if status is Status.LOST:
                 self._death_ms = 0.0
-                self._shake_ms = c.DEATH_SHAKE_MS
+                self._shake_ms = 0.0 if self.reduced_motion else c.DEATH_SHAKE_MS
                 self.particles.burst(
-                    *head, c.SNAKE_BITS, self._count(c.DEATH_PARTICLES), speed=(60, 200)
+                    *head, self.palette.snake_bits, self._count(c.DEATH_PARTICLES), speed=(60, 200)
                 )
             elif status is Status.WON:
                 self.particles.burst(
@@ -201,7 +212,9 @@ class Renderer:
         if self._bursts and (progress >= c.BURST_AT_PROGRESS or not game.running):
             for position in self._bursts:
                 x, y = self._cell_centre(position)
-                self.particles.burst(x, y, c.APPLE_BITS, self._count(c.EAT_PARTICLES), lift=90)
+                self.particles.burst(
+                    x, y, self.palette.apple_bits, self._count(c.EAT_PARTICLES), lift=90
+                )
             self._bursts = []
 
         if self._death_ms is not None and game.status is Status.LOST:
@@ -211,10 +224,10 @@ class Renderer:
     def _count(self, n: int) -> int:
         """How many of n flying bits to make at the chosen level of effects."""
         scale = self.graphics.effects_scale
-        return 0 if scale == 0 else max(1, round(n * scale))
+        return 0 if scale == 0 or self.reduced_motion else max(1, round(n * scale))
 
     def _shake_offset(self) -> tuple[int, int]:
-        if self._shake_ms <= 0:
+        if self._shake_ms <= 0 or self.reduced_motion:
             return (0, 0)
         amount = c.DEATH_SHAKE_PX * self.graphics.effects_scale * self._shake_ms / c.DEATH_SHAKE_MS
         t = self._clock_ms
@@ -313,6 +326,8 @@ class Renderer:
         arrives and the new one grows in."""
         wave = math.sin(now_ms / 1000 * c.BOB_SPEED * 2 * math.pi)
         lift = (wave + 1) / 2 * c.BOB_HEIGHT * 2  # 0 at the bottom of the bob, up to 2 * BOB_HEIGHT
+        if self.reduced_motion:
+            lift = c.BOB_HEIGHT  # it sits still
         just_ate = game.last_eaten is not None and game.running
 
         if just_ate and progress < 1:
@@ -396,7 +411,7 @@ class Renderer:
         if self._death_ms is not None:
             # The snake flashes, then falls away from the tail, leaving puffs behind.
             flash = max(0.0, 1 - self._death_ms / c.DEATH_FLASH_MS)
-            if self.graphics.effects == "off":
+            if self.graphics.effects == "off" or self.reduced_motion:
                 flash = 0.0
             fade = min(max((self._death_ms - c.DEATH_DELAY_MS) / c.DEATH_FADE_MS, 0.0), 1.0)
             if fade >= 1:
@@ -408,7 +423,7 @@ class Renderer:
                 self.particles.burst(
                     x,
                     y,
-                    c.SNAKE_BITS,
+                    self.palette.snake_bits,
                     self._count(2),
                     speed=(15, 70),
                     life_ms=(250, 450),
@@ -450,10 +465,10 @@ class Renderer:
         shadow_stride = self._stride(c.SHADOW_STRIDE, spacing)
         self._draw_shadow(layer, discs, scale, shadow_stride)
         if self.graphics.body == "simple":
-            layers = [c.BODY_LAYERS[i] for i in c.SIMPLE_BODY_LAYERS]
+            layers = [self.palette.body[i] for i in c.SIMPLE_BODY_LAYERS]
             strides = [c.BODY_STRIDES[i] for i in c.SIMPLE_BODY_LAYERS]
         else:
-            layers, strides = c.BODY_LAYERS, c.BODY_STRIDES
+            layers, strides = self.palette.body, c.BODY_STRIDES
         strides = [self._stride(stride, spacing) for stride in strides]
         self._draw_tube(layer, discs, layers, strides)
         self._draw_marks(layer, path, origin)
@@ -471,7 +486,7 @@ class Renderer:
         if not simple_face:
             self._draw_tongue(layer, head, facing, origin)
         head_disc = self._discs([head], c.HEAD_RADIUS, [1.0], scale, origin)
-        self._draw_tube(layer, head_disc, c.HEAD_LAYERS, [1] * len(c.HEAD_LAYERS))
+        self._draw_tube(layer, head_disc, self.palette.head, [1] * len(self.palette.head))
         if not simple_face:
             self._draw_mouth(layer, head, facing, origin)
         self._draw_eyes(layer, head, facing, origin)
@@ -614,10 +629,12 @@ class Renderer:
             x += lx * c.BODY_RADIUS * 0.2
             y += ly * c.BODY_RADIUS * 0.2
             centre = ((x - origin[0]) * scale, (y - origin[1]) * scale)
-            pygame.draw.circle(layer, c.MARK_COLOUR, centre, c.BODY_RADIUS * 0.36 * size * scale)
+            pygame.draw.circle(
+                layer, self.palette.mark, centre, c.BODY_RADIUS * 0.36 * size * scale
+            )
             pygame.draw.circle(
                 layer,
-                c.MARK_LIGHT_COLOUR,
+                self.palette.mark_light,
                 (centre[0] - scale, centre[1] - scale),
                 c.BODY_RADIUS * 0.17 * size * scale,
             )
@@ -630,7 +647,7 @@ class Renderer:
         number, fraction = view.countdown
         surface = self.fonts.text("display", c.COUNTDOWN_SIZE, str(number), c.TEXT, c.OUTLINE, 4)
         ease = 1 - (1 - min(fraction * 1.6, 1.0)) ** 3  # settles quickly, then holds
-        scale = 1 + c.COUNTDOWN_POP * (1 - ease)
+        scale = 1 + (0 if self.reduced_motion else c.COUNTDOWN_POP) * (1 - ease)
         size = (round(surface.get_width() * scale), round(surface.get_height() * scale))
         shown = pygame.transform.smoothscale(surface, size)
         shown.set_alpha(round(255 * min(1.0, (1 - fraction) * 4 + 0.35)))

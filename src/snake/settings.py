@@ -64,6 +64,8 @@ SWITCH_FIELDS = {
     "turn_sound": "turn_sound",
     "fps": "show_fps",
     "speed_up": "speed_up",
+    "reduced_motion": "reduced_motion",
+    "colour_blind": "colour_blind",
 }
 
 
@@ -84,6 +86,8 @@ class Settings:
         "auto"  # "auto" follows the page (tall on a phone held upright), or wide or tall
     )
     speed_up: bool = False  # the snake gets faster as the score rises
+    reduced_motion: bool = False  # no shake, flash, flying bits, bobbing or zooming
+    colour_blind: bool = False  # blue and orange with a ringed apple, not green and red
 
     @property
     def master_volume(self) -> float:
@@ -129,6 +133,8 @@ class Settings:
             "show_fps": self.show_fps,
             "turn_sound": self.turn_sound,
             "speed_up": self.speed_up,
+            "reduced_motion": self.reduced_motion,
+            "colour_blind": self.colour_blind,
             **{name: getattr(self, name) for name in CHOICE_FIELDS},
         }
 
@@ -141,7 +147,14 @@ class Settings:
         difficulty = Difficulty.from_key(data.get("difficulty"))
         if difficulty is not None:
             settings.difficulty = difficulty
-        for field_name in ("sound", "show_fps", "turn_sound", "speed_up"):
+        for field_name in (
+            "sound",
+            "show_fps",
+            "turn_sound",
+            "speed_up",
+            "reduced_motion",
+            "colour_blind",
+        ):
             if isinstance(data.get(field_name), bool):
                 setattr(settings, field_name, data[field_name])
         volume = data.get("volume")

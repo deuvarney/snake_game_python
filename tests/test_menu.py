@@ -247,3 +247,9 @@ def test_pause_game_over_and_win_panels_sit_in_the_middle_of_the_board():
     assert game_panel(Status.READY).anchor == "top"
     for status in (Status.PAUSED, Status.LOST, Status.WON):
         assert game_panel(status).anchor == "centre", status
+
+
+def test_the_more_options_page_shows_the_accessibility_switches():
+    rows = {r.id: r for r in more_panel(Settings(reduced_motion=True)).rows}
+    assert (rows["reduced_motion"].value, rows["reduced_motion"].can_decrease) == ("On", True)
+    assert (rows["colour_blind"].value, rows["colour_blind"].can_increase) == ("Off", True)

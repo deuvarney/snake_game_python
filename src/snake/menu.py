@@ -149,7 +149,7 @@ SETTINGS_ROWS = (
     OPEN_MORE,
     BACK,
 )
-MORE_ROWS = (OPEN_TOUCH, "turn_sound", BACK)
+MORE_ROWS = (OPEN_TOUCH, "turn_sound", "reduced_motion", "colour_blind", BACK)
 TOUCH_ROWS = ("touch", "pad_side", "pad_size", "swipe_feel", BACK)
 GRAPHICS_ROWS = (
     *(GRAPHICS_PREFIX + option for option in gfx.LOOKS_OPTIONS),
@@ -246,7 +246,7 @@ def settings_panel(settings: Settings, selected: int = 0, in_game: bool = False)
     )
 
 
-MORE_NOTE = "Touch controls and the turn click."
+MORE_NOTE = "Reduced motion: no shake, flash or flying bits."
 
 
 def more_panel(settings: Settings, selected: int = 0) -> Panel:
@@ -254,6 +254,8 @@ def more_panel(settings: Settings, selected: int = 0) -> Panel:
     rows = [
         Row(OPEN_TOUCH, "Touch controls"),
         _switch("turn_sound", "Turn click", settings.turn_sound),
+        _switch("reduced_motion", "Reduced motion", settings.reduced_motion),
+        _switch("colour_blind", "Colour-blind", settings.colour_blind),
         Row(BACK, "Back"),
     ]
     return _page("More options", rows, selected, MORE_NOTE)
