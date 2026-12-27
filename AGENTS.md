@@ -31,6 +31,7 @@ src/snake/face.py      the face's timing and state: look, blink, mouth, tongue. 
 src/snake/particles.py flying specks for effects (position, velocity, life). No pygame.
 src/snake/synth.py     the sound effects, made from maths (no audio files). No pygame.
 src/snake/audio.py     plays the synth sounds through the pygame mixer; silent if there is no device
+src/snake/keys.py       the extra movement keys a player can add (names, which are refused, loading). No pygame.
 src/snake/fullscreen.py asking the browser page to go fullscreen and back (F, and a row on More options). No pygame.
 src/snake/storage.py   where settings are kept: FileStore (desktop), BrowserStore (local storage), MemoryStore. No pygame.
 src/snake/scores.py    the best scores per difficulty (and per Speed-up): Entry, Scores, load/save as JSON. No pygame.
@@ -62,7 +63,7 @@ docs/ROADMAP.md        what is built and what is planned
 - `Game` keeps `previous_snake` and `grew` from the last move so the renderer can slide between the two states (`motion.snake_path`). Anything new that changes the snake must keep these right.
 - Motion and animation maths goes in pure modules with unit tests; `render.py` only draws what they return.
 - The fixed-timestep loop avoids `pygame.time.set_timer`, which pygbag lacks, so the same loop runs in the browser.
-- A test checks that `snake.game`, `snake.layout`, `snake.motion`, `snake.face`, `snake.particles`, `snake.synth`, `snake.settings`, `snake.graphics`, `snake.palette`, `snake.dev`, `snake.scores`, `snake.stats`, `snake.shape`, `snake.touch`, `snake.menu`, `snake.storage` and `snake.fullscreen` import without pygame. Keep it that way.
+- A test checks that `snake.game`, `snake.layout`, `snake.motion`, `snake.face`, `snake.particles`, `snake.synth`, `snake.settings`, `snake.graphics`, `snake.palette`, `snake.dev`, `snake.scores`, `snake.stats`, `snake.shape`, `snake.touch`, `snake.menu`, `snake.storage`, `snake.fullscreen` and `snake.keys` import without pygame. Keep it that way.
 
 ## Conventions
 
@@ -144,7 +145,8 @@ docs/ROADMAP.md        what is built and what is planned
 - Both are switches on **More options** (`Settings.reduced_motion`, `Settings.colour_blind`) and take effect at once (`App._apply_settings` sets `Renderer.reduced_motion` and `Renderer.set_palette`).
 - **Reduced motion** stops the shake, the white death flash, every flying bit (the apple bursting, the death bits, the confetti: `_count` gives 0), the apple's bobbing (it sits at the middle of its bob) and the get-ready number's zoom. Everything else (the snake sliding, the face, the apple growing in) stays: it is the game, not decoration. New effects must check `reduced_motion`.
 - **Colour-blind colours** (`palette.py`): the standard set is a green snake and a red apple on a teal board, the pair red-green colour blindness merges. The other is a blue snake and an orange apple with a white ring and a dark edge (`APPLE_RING`), so the apple is told apart by its outline and by blue against orange. The renderer reads `self.palette` for the body, head, markings, apple and the bits; the apple is drawn again, once, when the palette changes (`set_palette`). A new colour in the snake or apple goes in both palettes (a test checks the layer counts). Looked at with a rough deuteranopia filter (a matrix over the frame, not a clinical simulation); **not checked with a colour-blind player** or the other kinds (protan, tritan).
-- Still to do under #16: key rebinding (#41) and scaling the window.
+- **Keys of your own** (#41): More options > Keyboard controls (`Page.KEYS`) gives each direction one extra key beside the arrows and WASD, which always work. Enter on a row listens (`App._waiting_key`); the next key is taken by `App._take_key`: Esc cancels, Delete or Backspace clears, a key in `keys.RESERVED` (Enter, Space, Esc, P, M, F, F3, F4, the arrows and WASD) or one already given to another direction is refused with a note and it keeps listening. Keys are kept by pygame's name (`Settings.key_bindings`, saved as `keys`, loaded through `keys.clean`) and turned into codes in `App._apply_settings` (`_own_keys`); **`App._direction_of` is the one place that says which way a key points**, for steering and for every menu. Names longer than `keys.MAX_NAME` are refused because they would not fit on the row (a test measures every name pygame has). Leaving the row, the page or the window stops it listening.
+- Still to do under #16: scaling the window.
 
 ## Steering by touch
 

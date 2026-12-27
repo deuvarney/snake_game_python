@@ -11,7 +11,7 @@ import pygame
 
 from snake import constants as c
 from snake import dev as developer
-from snake import fullscreen, menu, touch
+from snake import fullscreen, keys, menu, touch
 from snake import graphics as gfx
 from snake.audio import Audio
 from snake.dev import DevOptions
@@ -45,10 +45,6 @@ KEY_DIRECTIONS = {
     pygame.K_RIGHT: Direction.RIGHT,
     pygame.K_d: Direction.RIGHT,
 }
-UP_KEYS = (pygame.K_UP, pygame.K_w)
-DOWN_KEYS = (pygame.K_DOWN, pygame.K_s)
-LEFT_KEYS = (pygame.K_LEFT, pygame.K_a)
-RIGHT_KEYS = (pygame.K_RIGHT, pygame.K_d)
 PAUSE_KEYS = (pygame.K_ESCAPE, pygame.K_p)
 SELECT_KEYS = (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE)
 
@@ -62,6 +58,7 @@ class Page(Enum):
     INITIALS = "initials"  # after a game that made the table, in place of the game-over panel
     GRAPHICS = "graphics"
     PERFORMANCE = "performance"
+    KEYS = "keys"  # from more: a key of your own for each direction
     EXTRAS = "extras"  # from more: what is not a setting (clearing the scores)
 
 
@@ -125,6 +122,9 @@ class App:
         self.mouse: tuple[int, int] | None = None  # where the pointer last was
         self.countdown_ms: float | None = None  # time left of the get-ready count after a pause
         self._confirm_clear = False  # Clear scores has been asked once and waits for a second
+        self._waiting_key: str | None = None  # the direction listening for its key (Keyboard page)
+        self._key_note: str | None = None  # why the last key was refused
+        self._own_keys: dict[int, Direction] = {}  # the keys players added, by key code
         self._apply_settings()
 
     def _build_board(self) -> None:
@@ -271,6 +271,11 @@ class App:
                 return menu.scores_panel(difficulty, speed_up, table, self.selected)
             if self.page is Page.INITIALS:
                 return menu.initials_panel("".join(self._letters), self._pending, self.selected)
+            if self._waiting_key is not None and (
+                self.page is not Page.KEYS
+                or self._page_rows()[self.selected] != menu.KEY_PREFIX + self._waiting_key
+            ):
+                self._waiting_key = self._key_note = None  # went elsewhere: stop listening
             if self.page is Page.EXTRAS and self.selected != menu.EXTRAS_ROWS.index(
                 menu.CLEAR_SCORES
             ):
@@ -283,6 +288,8 @@ class App:
                 self._fullscreen_state(),
                 self._confirm_clear,
                 not self.scores.is_empty(),
+                self._waiting_key,
+                self._key_note,
             )
         over = self.game.status in (Status.LOST, Status.WON)
         best = self.scores.best(self._game_key) if over else None
@@ -369,6 +376,7 @@ class App:
     def handle(self, event: pygame.event.Event) -> None:
         if event.type == pygame.WINDOWFOCUSLOST:
             self.countdown_ms = None
+            self._waiting_key = self._key_note = None
             self.game.pause()  # don't let the snake wander off while the window is in the background
             return
         if getattr(event, "touch", False) or event.type == pygame.FINGERDOWN:
@@ -392,7 +400,9 @@ class App:
             return
         self._sync_menu()
         key = event.key
-        if key == pygame.K_m:
+        if self._waiting_key is not None and self.page is Page.KEYS:
+            self._take_key(key)
+        elif key == pygame.K_m:
             self._change_setting("sound", 0, wrap=True)
         elif key == pygame.K_f:
             self._toggle_fullscreen()
@@ -406,8 +416,9 @@ class App:
         elif self.page is not Page.GAME:
             self._settings_key(key)
         elif self.game.status is Status.PLAYING:
-            if key in KEY_DIRECTIONS:
-                self.game.steer(KEY_DIRECTIONS[key])
+            way = self._direction_of(key)
+            if way is not None:
+                self.game.steer(way)
             elif key in PAUSE_KEYS:
                 self.game.pause()
                 self.audio.play("pause")
@@ -511,7 +522,7 @@ class App:
         """The highlight follows the pointer."""
         self._sync_menu()
         hit = self._hit(pos)
-        if hit is not None:
+        if hit is not None and self._waiting_key is None:  # (a row listening for a key stays put)
             self.selected = hit[0]
 
     def _click(self, pos: tuple[int, int]) -> None:
@@ -553,11 +564,12 @@ class App:
         panel = menu.game_panel(self.game.status, self.selected, self.game.score)
         if panel is None:  # playing: no panel to move around
             return
+        way = self._direction_of(key)
         if self.game.paused and key in PAUSE_KEYS:
             self._choose(menu.RESUME)
-        elif key in UP_KEYS:
+        elif way is Direction.UP:
             self.selected = menu.move_selection(self.selected, -1, len(panel.rows))
-        elif key in DOWN_KEYS:
+        elif way is Direction.DOWN:
             self.selected = menu.move_selection(self.selected, +1, len(panel.rows))
         elif key in SELECT_KEYS:
             self._choose(panel.rows[self.selected].id)
@@ -618,13 +630,14 @@ class App:
         rows = self._page_rows()
         current = rows[self.selected]
         not_a_choice = (menu.BACK, *menu.OPENS)  # rows that go somewhere rather than change
-        if key in UP_KEYS + DOWN_KEYS:
+        way = self._direction_of(key)
+        if way in (Direction.UP, Direction.DOWN):
             self._confirm_clear = False
             self.selected = menu.move_selection(
-                self.selected, -1 if key in UP_KEYS else +1, len(rows)
+                self.selected, -1 if way is Direction.UP else +1, len(rows)
             )
-        elif key in LEFT_KEYS + RIGHT_KEYS and current not in not_a_choice:
-            self._change_setting(current, -1 if key in LEFT_KEYS else +1)
+        elif way in (Direction.LEFT, Direction.RIGHT) and current not in not_a_choice:
+            self._change_setting(current, -1 if way is Direction.LEFT else +1)
         elif key in SELECT_KEYS:
             if current == menu.BACK:
                 self._leave_settings()
@@ -641,11 +654,13 @@ class App:
         self.page = Page(name)
         self.selected = 0
         self._confirm_clear = False
+        self._waiting_key = self._key_note = None
 
     def _leave_settings(self) -> None:
         """Back one page: from a sub-page to the one it was opened from, from the settings page
         to the game."""
         self._confirm_clear = False
+        self._waiting_key = self._key_note = None
         parent = menu.PARENT.get(self.page.value)
         if parent is not None:
             self.page = Page(parent)
@@ -665,6 +680,12 @@ class App:
         self.renderer.pad_size = settings.pad_size
         self._swipe.distance = c.SWIPE_DISTANCES[settings.swipe_feel]
         self._frame_divisor = gfx.FRAME_DIVISOR[settings.frame_rate]
+        self._own_keys = {}
+        for direction, name in settings.key_bindings.items():
+            try:
+                self._own_keys[pygame.key.key_code(name)] = Direction[direction.upper()]
+            except (ValueError, KeyError):
+                pass  # a name this pygame does not know: the key just does nothing
 
     def _check_game_over(self) -> None:
         """When a game has just ended with a score that makes its table, ask for the initials, in
@@ -693,6 +714,40 @@ class App:
         self.page = Page.GAME
         self.selected = self._game_selected
 
+    def _direction_of(self, key: int) -> Direction | None:
+        """The way a key points: an arrow, a WASD key or one the player added."""
+        return KEY_DIRECTIONS.get(key) or self._own_keys.get(key)
+
+    def _take_key(self, key: int) -> None:
+        """The Keyboard page is waiting for a key for one direction: this is it (Esc cancels,
+        Delete or Backspace takes the extra key away, one the game uses is refused)."""
+        direction = self._waiting_key
+        if direction is None:
+            return
+        bindings = self.settings.key_bindings
+        if key == pygame.K_ESCAPE:
+            self._waiting_key = self._key_note = None
+        elif key in (pygame.K_DELETE, pygame.K_BACKSPACE):
+            bindings.pop(direction, None)
+            self._waiting_key = self._key_note = None
+            self._keys_changed()
+        else:
+            name = pygame.key.name(key)
+            reason = keys.refusal(name, direction, bindings)
+            if reason is not None:
+                self._key_note = reason  # still listening: try another
+                return
+            bindings[direction] = name
+            self._waiting_key = self._key_note = None
+            self._keys_changed()
+
+    def _keys_changed(self) -> None:
+        self._apply_settings()
+        try:
+            save_settings(self.settings, self.store)
+        except OSError:
+            pass  # still bound for this session; there is just nowhere to keep it
+
     def _fullscreen_state(self) -> bool | None:
         """Whether the page is fullscreen, or None when it cannot be (no page, or no support)."""
         if self._window is None or not fullscreen.available(self._window):
@@ -707,6 +762,10 @@ class App:
         """The rows that are not settings (the scores, the initials, fullscreen). True if it was one."""
         if name == "fullscreen":
             self._toggle_fullscreen()
+        elif name.startswith(menu.KEY_PREFIX):
+            if wrap:  # chosen (Enter, a click), not an arrow key going past it
+                self._waiting_key = name.removeprefix(menu.KEY_PREFIX)
+                self._key_note = None
         elif name == menu.CLEAR_SCORES:
             if wrap and not self.scores.is_empty():  # chosen, not an arrow key going past it
                 if self._confirm_clear:

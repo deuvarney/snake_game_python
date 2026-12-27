@@ -468,3 +468,20 @@ def test_the_title_on_a_tall_board_sits_below_the_snakes_start_in_a_thumbs_reach
     free_above = panel_rect.top - start.bottom
     free_below = board.bottom - panel_rect.bottom
     assert abs(free_above - free_below) <= 2
+
+
+def test_every_key_name_a_player_may_bind_fits_on_its_row(fonts):
+    from snake import keys
+
+    space = 2 * c.VALUE_SPREAD - 26
+    worst = 0
+    for code in [*range(1, 600), *(1 << 30 | i for i in range(300))]:
+        name = pygame.key.name(code)
+        if name and keys.refusal(name, "up", {}) is None:
+            worst = max(
+                worst,
+                fonts.text("display", c.ROW_SIZE, keys.label(name), c.TEXT, c.OUTLINE).get_width(),
+            )
+    assert 0 < worst <= space
+    waiting = fonts.text("display", c.ROW_SIZE, "Press", c.TEXT, c.OUTLINE)
+    assert waiting.get_width() <= space

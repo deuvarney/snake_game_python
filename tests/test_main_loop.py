@@ -2045,3 +2045,107 @@ def test_with_no_scores_there_is_nothing_to_clear(app):
     assert more_row(app, CLEAR_ROW).value == "None saved"
     app.handle(key(pygame.K_RETURN))
     assert more_row(app, CLEAR_ROW).value == "None saved"  # no question to answer
+
+
+# --- keys of your own ---------------------------------------------------------------------------
+
+KEYBOARD_ROW = menu.MORE_ROWS.index(menu.OPEN_KEYS)
+
+
+def open_keys(app):
+    open_page(app, MORE_PAGE_ROW)
+    go_to_row(app, KEYBOARD_ROW)
+    app.handle(key(pygame.K_RETURN))
+    assert app.page.value == "keys"
+
+
+def bind(app, direction, k):
+    """On the Keyboard page: pick the direction's row and press k for it."""
+    go_to_row(app, menu.KEYS_ROWS.index(menu.KEY_PREFIX + direction))
+    app.handle(key(pygame.K_RETURN))
+    app.handle(key(k))
+
+
+def key_value(app, direction):
+    return more_row(app, menu.KEYS_ROWS.index(menu.KEY_PREFIX + direction)).value
+
+
+def test_a_key_chosen_for_a_direction_steers_and_is_shown(app):
+    open_keys(app)
+    assert key_value(app, "up") == "None"
+    bind(app, "up", pygame.K_i)
+    assert key_value(app, "up") == "I" and app.settings.key_bindings == {"up": "i"}
+
+
+def test_a_key_of_your_own_steers_the_snake_beside_the_arrows(started):
+    started.settings.key_bindings = {"up": "i"}
+    started._apply_settings()
+    started.handle(key(pygame.K_i))
+    started.update(started.interval_ms)
+    assert started.game.direction is Direction.UP
+    started.handle(key(pygame.K_RIGHT))  # the arrows still work
+    started.update(started.interval_ms)
+    assert started.game.direction is Direction.RIGHT
+
+
+def test_a_key_of_your_own_moves_the_highlight_in_the_menus(app):
+    app.settings.key_bindings = {"down": "k", "up": "i"}
+    app._apply_settings()
+    app.handle(key(pygame.K_k))
+    assert app.selected == 1
+    app.handle(key(pygame.K_i))
+    assert app.selected == 0
+
+
+def test_a_key_the_game_uses_is_refused_and_the_page_keeps_listening(app):
+    open_keys(app)
+    bind(app, "up", pygame.K_p)  # pause
+    assert app.settings.key_bindings == {}
+    panel = app.panel()
+    assert panel is not None and "game" in (panel.note or "")
+    assert key_value(app, "up") == "Press"
+    app.handle(key(pygame.K_i))  # so another will do
+    assert app.settings.key_bindings == {"up": "i"}
+
+
+def test_a_key_already_given_to_another_direction_is_refused(app):
+    open_keys(app)
+    bind(app, "up", pygame.K_i)
+    bind(app, "down", pygame.K_i)
+    assert app.settings.key_bindings == {"up": "i"}
+    panel = app.panel()
+    assert panel is not None and "already Up" in (panel.note or "")
+
+
+def test_escape_cancels_listening_and_delete_clears_a_key(app):
+    open_keys(app)
+    bind(app, "left", pygame.K_ESCAPE)
+    assert app.page.value == "keys" and app.settings.key_bindings == {}  # Esc only cancelled
+    assert key_value(app, "left") == "None"
+    bind(app, "left", pygame.K_j)
+    bind(app, "left", pygame.K_DELETE)
+    assert app.settings.key_bindings == {} and app._own_keys == {}
+
+
+def test_leaving_the_row_or_the_window_stops_it_listening(app):
+    open_keys(app)
+    go_to_row(app, 0)
+    app.handle(key(pygame.K_RETURN))
+    assert key_value(app, "up") == "Press"
+    app.handle(pygame.event.Event(pygame.WINDOWFOCUSLOST))
+    assert key_value(app, "up") == "None"
+    app.handle(key(pygame.K_RETURN))
+    app.mouse = None
+    app.selected = 2  # the pointer moved to another row
+    assert key_value(app, "left") == "None" and app._waiting_key is None
+
+
+def test_keys_of_your_own_are_remembered(tmp_path):
+    first = App(store=FileStore(tmp_path / "settings.json"))
+    open_keys(first)
+    bind(first, "right", pygame.K_l)
+    again = App(store=FileStore(tmp_path / "settings.json"))
+    assert again.settings.key_bindings == {"right": "l"}
+    again.handle(key(pygame.K_RETURN))
+    again.update(0)
+    assert again._direction_of(pygame.K_l) is Direction.RIGHT
