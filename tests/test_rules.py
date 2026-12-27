@@ -5,7 +5,7 @@ import random
 import pytest
 
 from snake import constants as c
-from snake.game import Direction, Event, Game, Status
+from snake.game import Direction, Event, Game, Grid, Status
 
 
 def move(game, direction):
@@ -201,7 +201,7 @@ def test_the_pure_modules_do_not_import_pygame():
     import subprocess
     import sys
 
-    modules = "game layout motion face particles synth settings menu storage graphics stats touch shape palette".split()
+    modules = "game layout motion face particles synth settings menu storage graphics stats touch shape palette dev".split()
     code = (
         "import sys, " + ", ".join(f"snake.{m}" for m in modules) + ";"
         " sys.exit('pygame' in sys.modules)"
@@ -417,3 +417,55 @@ def test_a_new_game_forgets_old_events(game):
     game.step()
     game.start()
     assert game.take_events() == []
+
+
+# --- starting from somewhere else (developer mode) ---------------------------------------------------
+
+
+def test_a_game_can_start_with_a_given_snake_direction_and_food():
+    game = Game(Grid(6, 4), (0, 0), random.Random(1))
+    game.start([(3, 1), (2, 1), (1, 1)], Direction.UP, (3, 0))
+    assert game.snake == [(3, 1), (2, 1), (1, 1)] == game.previous_snake
+    assert game.direction is Direction.UP and game.food == (3, 0)
+    assert game.status is Status.PLAYING and game.score == 0
+    game.step()
+    assert game.score == 1 and game.head == (3, 0)
+
+
+def test_a_given_snake_without_food_gets_food_on_a_free_cell():
+    game = Game(Grid(6, 4), (0, 0), random.Random(1))
+    game.start([(3, 1), (2, 1)], Direction.RIGHT)
+    assert game.food is not None and game.food not in game.snake
+
+
+def test_food_alone_can_be_given_for_the_ordinary_start():
+    game = Game(Grid(6, 4), (2, 2), random.Random(1))
+    game.start(food=(5, 3))
+    assert game.snake == [(2, 2)] and game.food == (5, 3) and game.direction is Direction.RIGHT
+
+
+@pytest.mark.parametrize(
+    "snake",
+    [[], [(0, 0), (2, 0)], [(0, 0), (1, 0), (0, 0)], [(5, 0), (6, 0)], [(0, 0), (1, 1)]],
+)
+def test_a_snake_that_does_not_fit_is_refused(snake):
+    game = Game(Grid(6, 4), (0, 0), random.Random(1))
+    with pytest.raises(ValueError):
+        game.start(snake, Direction.RIGHT)
+
+
+@pytest.mark.parametrize("food", [(1, 0), (6, 0), (0, 4), (-1, 0)])
+def test_food_on_the_snake_or_off_the_board_is_refused(food):
+    game = Game(Grid(6, 4), (0, 0), random.Random(1))
+    with pytest.raises(ValueError):
+        game.start([(1, 0), (0, 0)], Direction.RIGHT, food)
+
+
+def test_the_last_free_cell_of_a_long_snake_is_a_win():
+    """The check developer mode is for: a snake one short of the board, eating the last food."""
+    grid = Grid(4, 3)
+    game = Game(grid, (0, 0), random.Random(1))
+    path = [(x, y) for y in range(3) for x in (range(4) if y % 2 == 0 else range(3, -1, -1))]
+    game.start(list(reversed(path[:-1])), Direction.RIGHT, path[-1])
+    game.step()
+    assert game.status is Status.WON

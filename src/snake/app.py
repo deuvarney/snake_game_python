@@ -1,6 +1,7 @@
 """The window, the input handling, the menus and the main loop."""
 
 import asyncio
+import random
 import time
 from enum import Enum
 from pathlib import Path
@@ -8,9 +9,11 @@ from pathlib import Path
 import pygame
 
 from snake import constants as c
+from snake import dev as developer
 from snake import graphics as gfx
 from snake import menu, touch
 from snake.audio import Audio
+from snake.dev import DevOptions
 from snake.game import Direction, Game, Grid, Status
 from snake.layout import cell_rects
 from snake.menu import Panel, View
@@ -58,17 +61,21 @@ class Page(Enum):
 
 
 class App:
-    def __init__(self, sound: bool = True, store=None, window=None):
+    def __init__(self, sound: bool = True, store=None, window=None, dev: DevOptions | None = None):
         """sound=False skips the mixer. store is where settings are kept (see storage.py); None
         keeps none (tests use that so they never touch a player's real settings). window is the
         browser page's `window`, which is told when a swipe outside the canvas should steer; by
-        default the real one in a browser, and none on the desktop."""
+        default the real one in a browser, and none on the desktop. dev holds the developer
+        options (a seed, a long start, slow motion, the overlay; see dev.py), none by default."""
         Audio.prepare(in_browser())
         pygame.init()
         pygame.display.set_caption(c.CAPTION)
         self.clock = pygame.time.Clock()
         self._window = window if window is not None else browser_window()
         self.store = store
+        self.dev = dev or DevOptions()
+        self.debug = self.dev.debug  # the developer overlay is showing
+        self._dev_clock_ms = 0.0  # time as the picture sees it, which slow motion stretches
         self.settings: Settings = load_settings(store)
         self.shape = WIDE
         self.shape = self._wanted_shape() or WIDE
@@ -91,7 +98,7 @@ class App:
         self.interval_ms = self.settings.difficulty.interval_ms  # for the game in progress
         self._base_interval_ms = self.interval_ms  # the difficulty's, before any speed-up
         self._speed_up = False  # whether the game in progress speeds up as it scores
-        self.elapsed_ms = 0  # time since the last move
+        self.elapsed_ms: float = 0  # time since the last move
         self.mouse: tuple[int, int] | None = None  # where the pointer last was
         self.countdown_ms: float | None = None  # time left of the get-ready count after a pause
         self._apply_settings()
@@ -101,8 +108,14 @@ class App:
         shape = self.shape
         self.screen = pygame.display.set_mode(shape.screen_size)
         rects = cell_rects(shape.columns, shape.rows, c.CELL_SIZE, c.GAP, shape.board_origin)
-        self.game = Game(Grid(shape.columns, shape.rows), shape.start)
-        self.renderer = Renderer(self.screen, rects, shape=shape)
+        seed = self.dev.seed
+        self.game = Game(
+            Grid(shape.columns, shape.rows),
+            shape.start,
+            random.Random(seed) if seed is not None else None,
+        )
+        rng = random.Random(seed) if seed is not None else None
+        self.renderer = Renderer(self.screen, rects, rng=rng, shape=shape)
         self._refit_page()
 
     def _refit_page(self) -> None:
@@ -159,12 +172,13 @@ class App:
             drawing = frame % self._frame_divisor == 0
             if drawing:
                 started = time.perf_counter()
-                self.renderer.draw(self.game, self.progress, pygame.time.get_ticks(), self.view())
+                self.renderer.draw(self.game, self.progress, self._now_ms(), self.view())
                 drawn_ms = (time.perf_counter() - started) * 1000
                 if on_first_frame is not None:
                     on_first_frame()
                     on_first_frame = None
             period = self.clock.tick(c.FPS)
+            self._dev_clock_ms += period / self.dev.slow
             frame += 1
             waited_ms += period
             if drawing:
@@ -174,9 +188,14 @@ class App:
             dt = min(period, self.interval_ms)
             await asyncio.sleep(0)
 
-    def update(self, dt_ms: int) -> None:
+    def _now_ms(self) -> int:
+        """The time the picture goes by: the real time, or slow motion's slowed one."""
+        return int(self._dev_clock_ms) if self.dev.slow != 1 else pygame.time.get_ticks()
+
+    def update(self, dt_ms: float) -> None:
         """Advance time, making a move each time a full interval has passed."""
         self._tell_page()
+        dt_ms /= self.dev.slow  # slow motion: everything takes longer
         if self.countdown_ms is not None:
             self.countdown_ms -= dt_ms
             if self.countdown_ms <= 0:
@@ -238,6 +257,21 @@ class App:
             dpad_pressed=self._pad_pressed,
             joystick=self._steering_by_touch("joystick"),
             stick=self._stick.offset if self._stick.active else None,
+            debug=self._debug_lines() if self.debug else None,
+        )
+
+    def _debug_lines(self) -> tuple[str, ...]:
+        game, dev = self.game, self.dev
+        speed = f"move {self.interval_ms} ms"
+        if dev.slow != 1:
+            speed += f", slow x{dev.slow:g}"
+        if dev.seed is not None:
+            speed += f", seed {dev.seed}"
+        return (
+            speed,
+            f"{game.status.value}, progress {self.progress:.2f}",
+            f"length {len(game.snake)}, meals {game.meals}, score {game.score}",
+            f"head {game.head}, food {game.food}",
         )
 
     @property
@@ -303,6 +337,8 @@ class App:
             self._change_setting("sound", 0, wrap=True)
         elif key == pygame.K_F3:
             self._change_setting("fps", 0, wrap=True)
+        elif key == pygame.K_F4 and self.dev.enabled:  # the overlay, in developer mode only
+            self.debug = not self.debug
         elif self.counting_down:
             if key in PAUSE_KEYS:
                 self.countdown_ms = None  # changed their mind: back to the pause menu
@@ -473,7 +509,7 @@ class App:
             # a new speed (and the speed-up choice) starts with a new game
             self._base_interval_ms = self.interval_ms = self.settings.difficulty.interval_ms
             self._speed_up = self.settings.speed_up
-            game.start()
+            self._start_game()
             self.elapsed_ms = 0
         elif row_id == menu.RESUME:
             # Don't let go at once: count down so the player can get their hands ready.
@@ -486,6 +522,20 @@ class App:
             game.reset()
             self.elapsed_ms = 0
             self.selected = 0
+
+    def _start_game(self) -> None:
+        """Begin a game: the ordinary start, or the one developer mode asks for."""
+        game, dev = self.game, self.dev
+        if dev.seed is not None:
+            game.rng.seed(dev.seed)  # so every game has the same food, not just the first
+        long = developer.long_snake(game.grid, dev.length)
+        snake, direction = long if long else (None, Direction.RIGHT)
+        food = dev.food
+        if food is not None and (
+            not game.grid.contains(food) or food in (snake or [game.start_position])
+        ):
+            food = None  # that cell is not free
+        game.start(snake, direction, food)
 
     def _page_rows(self) -> tuple[str, ...]:
         """The ids of the rows of whichever settings page is open."""
@@ -586,8 +636,8 @@ def settings_store():
     return FileStore(folder / "settings.json")
 
 
-async def main(on_first_frame=None) -> None:
+async def main(on_first_frame=None, dev: DevOptions | None = None) -> None:
     try:
-        await App(store=settings_store()).run(on_first_frame)
+        await App(store=settings_store(), dev=dev).run(on_first_frame)
     finally:
         pygame.quit()

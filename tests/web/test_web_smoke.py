@@ -244,6 +244,36 @@ def test_a_touch_screen_can_tap_through_the_menus_and_change_the_touch_setting(s
         browser.close()
 
 
+def test_developer_options_in_the_address_reach_the_game(site, tmp_path):
+    """?debug=1 starts with the overlay on, which draws a white grid over the board, and
+    ?length=30 starts a long snake. Neither is there without them."""
+    pygame.init()
+    pygame.display.set_mode((1, 1))
+    rects = cell_rects(c.COLUMNS, c.ROWS, c.CELL_SIZE, c.GAP, c.BOARD_ORIGIN)
+    left, top, _, _ = rects[c.ROWS - 1][0]  # the bottom left cell, clear of the title panel
+    spot = (left + 10, top)  # on the top edge of that cell, where the overlay draws a line
+    console = []
+    with sync_api.sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        for query, grid in (("?seed=1&length=30&debug=1", True), ("", False)):
+            page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT})
+            page.add_init_script(BLOCK_AUTOPLAY)
+            page.on("console", lambda message: console.append(message.text))
+            page.goto(site + query)
+            wait_for(
+                page,
+                lambda page=page: teal_share(pixels(page, tmp_path / "title.png")) > 0.2,
+                "the board never appeared",
+                console,
+            )
+            page.wait_for_timeout(1500)
+            image = pixels(page, tmp_path / "dev.png")
+            assert (tuple(image.get_at(spot))[:3] == c.DEBUG_GRID) is grid, query
+            page.close()
+        assert not [line for line in console if "Traceback" in line], "\n".join(console)
+        browser.close()
+
+
 def snake_height(image):
     """How far down the snake's green is on average (its body is the only green)."""
     ys = [

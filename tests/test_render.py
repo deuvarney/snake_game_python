@@ -805,3 +805,48 @@ def test_the_joystick_sprites_are_made_once_for_each_size_used(renderer, game):
     renderer.pad_size = "large"
     renderer.draw(game, 1.0, 64, View(joystick=True))
     assert len(renderer._joystick_sprites) == 2
+
+
+# --- the developer overlay ------------------------------------------------------------------------------
+
+
+def frame_bytes(renderer):
+    return pygame.image.tobytes(renderer.screen, "RGB")
+
+
+def test_the_debug_overlay_is_off_unless_the_view_asks_for_it(renderer, game):
+    long_straight_snake(game)
+    renderer.draw(game, 0.5, 0, View())
+    plain = frame_bytes(renderer)
+    renderer.draw(game, 0.5, 0, View(debug=("one line",)))
+    assert frame_bytes(renderer) != plain
+    renderer.draw(game, 0.5, 0, View())
+    assert frame_bytes(renderer) == plain
+
+
+def test_the_debug_overlay_marks_the_grid_the_path_and_the_food(renderer, game):
+    long_straight_snake(game)
+    game.food = (0, 8)
+    renderer.draw(game, 0.5, 0, View(debug=()))
+    screen = renderer.screen
+    # the pink dot of the path's head, on the head's own point
+    head_x, head_y = renderer._pixels_many(renderer._debug_path[:1])[0]
+    assert screen.get_at((round(head_x), round(head_y)))[:3] == c.DEBUG_PATH
+    # the white cross over the food's cell
+    fx, fy = renderer._cell_centre(game.food)
+    assert screen.get_at((round(fx), round(fy)))[:3] == c.DEBUG_FOOD
+    # and a grid line along a cell's edge
+    left, top, _, _ = renderer.rects[2][3]
+    assert screen.get_at((left + 10, top))[:3] == c.DEBUG_GRID
+
+
+def test_the_debug_text_is_drawn_inside_the_board(renderer, game):
+    renderer.draw(game, 1.0, 0, View(debug=("a line of words", "and another")))
+    top_left = pygame.Rect(renderer.board_rect.left, renderer.board_rect.top, 200, 36)
+    plain = pygame.Surface(top_left.size)
+    renderer.draw(game, 1.0, 16, View())
+    plain.blit(renderer.screen, (0, 0), top_left)
+    renderer.draw(game, 1.0, 32, View(debug=("a line of words", "and another")))
+    shown = pygame.Surface(top_left.size)
+    shown.blit(renderer.screen, (0, 0), top_left)
+    assert pygame.image.tobytes(shown, "RGB") != pygame.image.tobytes(plain, "RGB")

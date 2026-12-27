@@ -8,8 +8,10 @@ import pytest
 from snake import constants as c
 from snake import menu, palette, touch
 from snake.app import App
+from snake.dev import DevOptions
 from snake.game import Direction, Status
 from snake.settings import Difficulty, speed_up_interval
+from snake.shape import TALL
 from snake.stats import FrameStats
 from snake.storage import FileStore
 
@@ -1571,3 +1573,111 @@ def test_the_accessibility_settings_are_applied_when_the_game_starts(tmp_path):
     first._change_setting("colour_blind", +1)
     second = settings_app(tmp_path)
     assert second.renderer.reduced_motion and second.renderer.palette is palette.COLOUR_BLIND
+
+
+# --- developer mode ---------------------------------------------------------------------------------
+
+
+def dev_app(**options):
+    return App(dev=DevOptions(**options))
+
+
+def eat_the_food(game):
+    """Put the head next to the food, facing it, and move onto it."""
+    x, y = game.food
+    side = -1 if x > 0 else 1
+    game.snake = [(x + side, y)]
+    game.previous_snake = list(game.snake)
+    game.direction = Direction.RIGHT if side < 0 else Direction.LEFT
+    game.step()
+
+
+def food_sequence(app, count=6):
+    """Where the food is at the start, and after each of the next few has been eaten."""
+    app.handle(key(pygame.K_RETURN))
+    cells = [app.game.food]
+    for _ in range(count - 1):
+        eat_the_food(app.game)
+        cells.append(app.game.food)
+    return cells
+
+
+def test_the_same_seed_gives_the_same_food_in_every_game():
+    one, two = dev_app(seed=5), dev_app(seed=5)
+    assert food_sequence(one) == food_sequence(two)
+    assert food_sequence(dev_app(seed=6)) != food_sequence(one)
+
+
+def test_every_game_with_a_seed_starts_the_same_not_just_the_first():
+    seeded = dev_app(seed=3)
+    seeded.handle(key(pygame.K_RETURN))
+    first = seeded.game.food
+    seeded.game.status = Status.LOST
+    seeded.handle(key(pygame.K_RETURN))  # Play again
+    assert seeded.game.running and seeded.game.food == first
+
+
+def test_without_options_nothing_is_seeded_or_changed(app):
+    assert not app.dev.enabled and not app.debug and app.dev.slow == 1
+    app.handle(key(pygame.K_RETURN))
+    assert len(app.game.snake) == 1 and app.game.snake == [app.shape.start]
+    app.handle(key(pygame.K_F4))
+    assert not app.debug  # the overlay is for developer mode only
+
+
+def test_a_chosen_length_and_food_start_the_game_there():
+    app = dev_app(length=30, food=(11, 8))
+    app.handle(key(pygame.K_RETURN))
+    assert len(app.game.snake) == 30 and len(set(app.game.snake)) == 30
+    assert app.game.food == (11, 8)
+    assert app.game.running
+    app.update(INTERVAL)  # and it can move
+    assert app.game.running and len(app.game.snake) == 30
+
+
+def test_food_on_the_snake_is_ignored_and_the_game_still_starts():
+    app = dev_app(length=30, food=(0, 0))  # the tail is there
+    app.handle(key(pygame.K_RETURN))
+    assert app.game.food not in app.game.snake and app.game.running
+    outside = dev_app(food=(99, 99))
+    outside.handle(key(pygame.K_RETURN))
+    assert outside.game.running and outside.game.grid.contains(outside.game.food)
+
+
+def test_a_long_snake_fits_the_tall_board_too():
+    app = dev_app(length=60)
+    app.shape = TALL
+    app._build_board()
+    app.handle(key(pygame.K_RETURN))
+    assert len(app.game.snake) == 60 and all(app.game.grid.contains(p) for p in app.game.snake)
+
+
+def test_slow_motion_stretches_time():
+    normal, slow = dev_app(), dev_app(slow=4.0)
+    for app in (normal, slow):
+        app.handle(key(pygame.K_RETURN))
+        app.update(INTERVAL)
+    assert normal.game.head == (normal.shape.start[0] + 1, normal.shape.start[1])  # moved once
+    assert slow.game.head == slow.shape.start  # not yet: a quarter of the way
+    assert slow.progress == pytest.approx(0.25)
+    for _ in range(3):
+        slow.update(INTERVAL)
+    assert slow.game.head == (slow.shape.start[0] + 1, slow.shape.start[1])
+
+
+def test_f4_turns_the_overlay_on_and_off_in_developer_mode():
+    app = dev_app(seed=1)
+    assert not app.debug and app.view().debug is None
+    app.handle(key(pygame.K_F4))
+    assert app.debug and app.view().debug
+    app.handle(key(pygame.K_F4))
+    assert not app.debug
+
+
+def test_the_debug_option_starts_with_the_overlay_on_and_says_what_is_going_on():
+    app = dev_app(debug=True, slow=2.0, seed=9, length=5)
+    app.handle(key(pygame.K_RETURN))
+    lines = app.view().debug
+    text = " ".join(lines)
+    assert "slow x2" in text and "seed 9" in text and "length 5" in text
+    assert f"{INTERVAL} ms" in text
