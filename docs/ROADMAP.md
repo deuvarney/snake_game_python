@@ -12,7 +12,8 @@ Size is a rough effort: small (an hour), medium (an afternoon), large (days).
 - Dependabot for uv and GitHub Actions
 - Fixes: input dropped by a second event loop; moving into the tail's cell counted as a collision
 - README, `AGENTS.md`, `CLAUDE.md`
-- A **tall board** (8 x 13) for a phone held upright, so the game fills the screen instead of being a small strip (cells 29 px to 47 px on a 390 px wide phone); it follows the phone between games (Auto) or can be forced with the Board shape setting, and the page no longer stays too wide after turning the phone back
+- A **tall board** (8 columns, 13 to 16 rows to fit the screen) for a phone held upright, so the game fills the screen instead of being a small strip (cells 29 px to 47 px on a 390 px wide phone, and about 96% of a Pixel 7 Pro's height); it follows the phone between games (Auto) or can be forced with the Board shape setting, and the page no longer stays too wide after turning the phone back
+- A fix for a flaky web smoke test: the page could leave the canvas squeezed on a slow load, so clicks missed; the game now asks the page to refit
 - An MIT licence (#9); `main` requires the Ruff, Types, Tests and web smoke checks before a change merges (#8); README screenshots, a diagram and the design reasons, made by `tools/make_screenshots.py`; Open Graph and Twitter tags with a share picture
 
 ### Animation step 1: smooth movement (branch `feature/smooth-movement`)
@@ -111,7 +112,6 @@ Each of these changes how the game plays, so none is built until chosen.
 2. **Frame snapshots** (#11). Small. Compare rendered frames against stored images, with a tolerance.
 3. **Type-check the tests.** Small. `ty` covers `src/` and `tools/`; `tests/` has about 50 findings, nearly all the optional `Panel` from `menu.game_panel` used as if always present.
 4. **Dependabot alerts and security updates.** Small. Off in the repository's settings; a person turns them on (Settings, Code security).
-5. **A flaky web smoke test.** Small. It failed once in CI (the click on Settings did not register, in two tests) and passed on a rerun of the same commit and locally. It is now a required check, so a second failure should be investigated: capture the console and a screenshot on failure, then look for a load that stalls (see the mixer note in AGENTS.md).
 
 ## How the roadmap and the issues fit together
 
