@@ -331,6 +331,20 @@ def test_a_damaged_board_shape_is_ignored(damaged):
     assert Settings.from_dict({"board_shape": damaged}).board_shape == "auto"
 
 
+def test_reduced_motion_and_colour_blind_colours_are_off_switches_that_are_saved():
+    s = Settings()
+    assert not s.reduced_motion and not s.colour_blind
+    for name in ("reduced_motion", "colour_blind"):
+        s.adjust(name, +1)
+        assert getattr(s, name)
+    store = MemoryStore()
+    save_settings(s, store)
+    loaded = load_settings(store)
+    assert loaded.reduced_motion and loaded.colour_blind
+    damaged = Settings.from_dict({"reduced_motion": 1, "colour_blind": "on"})
+    assert not damaged.reduced_motion and not damaged.colour_blind
+
+
 # --- speed-up -------------------------------------------------------------------------------------
 
 

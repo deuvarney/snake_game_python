@@ -31,6 +31,7 @@ src/snake/synth.py     the sound effects, made from maths (no audio files). No p
 src/snake/audio.py     plays the synth sounds through the pygame mixer; silent if there is no device
 src/snake/storage.py   where settings are kept: FileStore (desktop), BrowserStore (local storage), MemoryStore. No pygame.
 src/snake/settings.py  Difficulty (name -> move interval) and Settings; load/save as JSON. No pygame.
+src/snake/palette.py   the snake's and apple's colour sets: standard, and blue and orange with a ringed apple for colour-blind players. No pygame.
 src/snake/graphics.py  the graphics options (smooth edges, body shading, shadow, effects, face), their presets, what the renderer asks. No pygame.
 src/snake/stats.py     rolling frame timing for the on-screen readout. No pygame.
 src/snake/touch.py     steering by touch: SwipeTracker, Joystick, the d-pad's and joystick's geometry and hit test, the modes, asking a browser if it is a phone, telling the page when a swipe outside the canvas should steer. No pygame.
@@ -56,7 +57,7 @@ docs/ROADMAP.md        what is built and what is planned
 - `Game` keeps `previous_snake` and `grew` from the last move so the renderer can slide between the two states (`motion.snake_path`). Anything new that changes the snake must keep these right.
 - Motion and animation maths goes in pure modules with unit tests; `render.py` only draws what they return.
 - The fixed-timestep loop avoids `pygame.time.set_timer`, which pygbag lacks, so the same loop runs in the browser.
-- A test checks that `snake.game`, `snake.layout`, `snake.motion`, `snake.face`, `snake.particles`, `snake.synth`, `snake.settings`, `snake.graphics`, `snake.stats`, `snake.shape`, `snake.touch`, `snake.menu` and `snake.storage` import without pygame. Keep it that way.
+- A test checks that `snake.game`, `snake.layout`, `snake.motion`, `snake.face`, `snake.particles`, `snake.synth`, `snake.settings`, `snake.graphics`, `snake.palette`, `snake.stats`, `snake.shape`, `snake.touch`, `snake.menu` and `snake.storage` import without pygame. Keep it that way.
 
 ## Conventions
 
@@ -108,6 +109,13 @@ docs/ROADMAP.md        what is built and what is planned
 - Saved settings gain a `graphics` object and `show_fps`; an older file without them loads with the defaults, and an unknown choice falls back to the default for that option.
 - **Performance page.** *Frame rate* (`Settings.frame_rate`, `graphics.FRAME_DIVISOR`): `App.run` draws only on every Nth display refresh and the loop still awaits each refresh, so the rules, input and the `progress` fraction are unaffected; it is there because at 144 Hz a draw that takes longer than 6.9 ms makes the cadence alternate between 6.9 and 13.8 ms, and a steady 72 or 48 is smoother than that. The readout counts only drawn frames. *Body smoothness* (`graphics.smoothness`, part of the presets) spaces the body's discs further apart (`SMOOTHNESS_SPACING`); the strides in `render.py` are scaled to match (`_stride`) so the layers keep the same look.
 - The frame-rate readout (`F3`, or Settings > Graphics > Show frame rate, remembered) shows fps, the average and worst `Renderer.draw` time over the last couple of seconds, the snake's length and **late** (a running count of frames that took over `LATE_FRAME_FACTOR` times the usual frame, the median of the recent ones, so a steady Half or Third frame rate is not late; not judged until `LATE_FRAME_MIN_SAMPLES` frames, so the load is not counted), small under the board. A stall is what starves the browser's audio buffer, so note whether a pop comes with the count going up. `App.run` times `draw` and passes it to `stats.FrameStats`. Use it on a real device before guessing: the desktop hides what the browser shows.
+
+## Accessibility
+
+- Both are switches on **More options** (`Settings.reduced_motion`, `Settings.colour_blind`) and take effect at once (`App._apply_settings` sets `Renderer.reduced_motion` and `Renderer.set_palette`).
+- **Reduced motion** stops the shake, the white death flash, every flying bit (the apple bursting, the death bits, the confetti: `_count` gives 0), the apple's bobbing (it sits at the middle of its bob) and the get-ready number's zoom. Everything else (the snake sliding, the face, the apple growing in) stays: it is the game, not decoration. New effects must check `reduced_motion`.
+- **Colour-blind colours** (`palette.py`): the standard set is a green snake and a red apple on a teal board, the pair red-green colour blindness merges. The other is a blue snake and an orange apple with a white ring and a dark edge (`APPLE_RING`), so the apple is told apart by its outline and by blue against orange. The renderer reads `self.palette` for the body, head, markings, apple and the bits; the apple is drawn again, once, when the palette changes (`set_palette`). A new colour in the snake or apple goes in both palettes (a test checks the layer counts). Looked at with a rough deuteranopia filter (a matrix over the frame, not a clinical simulation); **not checked with a colour-blind player** or the other kinds (protan, tritan).
+- Still to do under #16: key rebinding (#41) and scaling the window.
 
 ## Steering by touch
 

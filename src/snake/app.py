@@ -533,6 +533,8 @@ class App:
         settings = self.settings
         self.audio.apply(settings)
         self.renderer.graphics = settings.graphics
+        self.renderer.reduced_motion = settings.reduced_motion
+        self.renderer.set_palette("colour_blind" if settings.colour_blind else "standard")
         self.renderer.pad_side = settings.pad_side
         self.renderer.pad_size = settings.pad_size
         self._swipe.distance = c.SWIPE_DISTANCES[settings.swipe_feel]

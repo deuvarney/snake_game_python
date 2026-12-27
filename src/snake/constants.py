@@ -146,6 +146,17 @@ TONGUE: Colour = (232, 44, 76)
 MARK_COLOUR: Colour = (22, 112, 48)
 MARK_LIGHT_COLOUR: Colour = (70, 168, 84)
 
+# The apple's shading, like the snake's: (radius fraction, light offset fraction, colour)
+APPLE_LAYERS = [
+    (1.00, 0.00, (110, 16, 24)),
+    (0.94, 0.15, (176, 30, 36)),
+    (0.80, 0.40, (214, 52, 48)),
+    (0.60, 0.65, (238, 96, 80)),
+    (0.30, 0.90, (255, 170, 150)),
+    (0.12, 1.00, (255, 235, 225)),
+]
+APPLE_RING = 3  # pixels wide, the ring round the apple in the colour-blind palette (and its edge)
+
 # Particle colours
 APPLE_BITS: list = [(214, 52, 48), (176, 30, 36), (238, 96, 80), (255, 170, 150), (70, 170, 70)]
 SNAKE_BITS: list = [(36, 150, 60), (64, 188, 82), (108, 216, 112), (176, 244, 170)]
