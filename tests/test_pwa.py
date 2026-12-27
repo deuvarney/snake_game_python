@@ -81,6 +81,14 @@ def test_the_share_preview_points_at_a_picture_the_build_publishes(build_web):
     assert meta("og:image:alt")
 
 
+def test_the_page_is_pinned_to_the_screen_so_turning_a_phone_back_upright_refits_it():
+    """Measured in a phone-sized browser: a canvas wider than the screen stretched the page, and
+    the page then stayed that wide after the phone was turned back. See web/page.tmpl."""
+    page = (WEB / "page.tmpl").read_text(encoding="utf-8")
+    rule = re.search(r"\n\s*html \{([^}]*)\}", page).group(1)
+    assert "position: fixed" in rule and "overflow: hidden" in rule
+
+
 def test_the_page_template_has_no_braces_pygbag_would_try_to_fill_in():
     """The page is a template: a `{{` or `{%` that is not one of pygbag's would break the build."""
     page = (WEB / "page.tmpl").read_text(encoding="utf-8")

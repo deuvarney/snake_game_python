@@ -12,6 +12,7 @@ Size is a rough effort: small (an hour), medium (an afternoon), large (days).
 - Dependabot for uv and GitHub Actions
 - Fixes: input dropped by a second event loop; moving into the tail's cell counted as a collision
 - README, `AGENTS.md`, `CLAUDE.md`
+- A **tall board** (8 x 13) for a phone held upright, so the game fills the screen instead of being a small strip (cells 29 px to 47 px on a 390 px wide phone); it follows the phone between games, and the page no longer stays too wide after turning the phone back
 - An MIT licence (#9); `main` requires the Ruff, Types, Tests and web smoke checks before a change merges (#8); README screenshots, a diagram and the design reasons, made by `tools/make_screenshots.py`; Open Graph and Twitter tags with a share picture
 
 ### Animation step 1: smooth movement (branch `feature/smooth-movement`)

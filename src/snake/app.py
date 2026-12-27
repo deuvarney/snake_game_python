@@ -16,6 +16,7 @@ from snake.layout import cell_rects
 from snake.menu import Panel, View
 from snake.render import Renderer
 from snake.settings import Settings, load_settings, save_settings
+from snake.shape import SHAPES, WIDE, choose, window_size
 from snake.stats import FrameStats
 from snake.storage import BrowserStore, FileStore, in_browser
 from snake.touch import (
@@ -65,16 +66,15 @@ class App:
         pygame.init()
         pygame.display.set_caption(c.CAPTION)
         self.clock = pygame.time.Clock()
-        self.screen = pygame.display.set_mode(c.SCREEN_SIZE)
-
-        rects = cell_rects(c.COLUMNS, c.ROWS, c.CELL_SIZE, c.GAP, c.BOARD_ORIGIN)
-        self.game = Game(Grid(c.COLUMNS, c.ROWS), c.START_POSITION)
-        self.renderer = Renderer(self.screen, rects)
+        self._window = window if window is not None else browser_window()
+        size = window_size(self._window)  # None on the desktop, which is always the wide board
+        self.shape = SHAPES[choose(*size)] if size else WIDE
+        self._build_board()
 
         self.store = store
         self.settings: Settings = load_settings(store)
         self.audio = Audio(enabled=sound)
-        self._window = window if window is not None else browser_window()
+        self._shape_wait_ms = 0.0  # time since the page's shape was last looked at
         self._anywhere = False  # whether the page was last told a swipe outside the canvas steers
         self.touch_seen = touch_device()  # a touch has happened, or the browser says it is a phone
         self._swipe = SwipeTracker()
@@ -93,6 +93,37 @@ class App:
         self.mouse: tuple[int, int] | None = None  # where the pointer last was
         self.countdown_ms: float | None = None  # time left of the get-ready count after a pause
         self._apply_settings()
+
+    def _build_board(self) -> None:
+        """The window, the game and the renderer for the current shape."""
+        shape = self.shape
+        self.screen = pygame.display.set_mode(shape.screen_size)
+        rects = cell_rects(shape.columns, shape.rows, c.CELL_SIZE, c.GAP, shape.board_origin)
+        self.game = Game(Grid(shape.columns, shape.rows), shape.start)
+        self.renderer = Renderer(self.screen, rects, shape=shape)
+
+    def _fit_shape(self) -> None:
+        """Take the board shape that suits the page's window now (the tall one on a phone held
+        upright), if it is not the one in use. That is a new window and a new game, so it is only
+        done between games: on the title, and when a new game is chosen."""
+        size = window_size(self._window)
+        if size is None:
+            return
+        wanted = SHAPES[choose(*size, self.shape.name)]
+        if wanted is self.shape:
+            return
+        self.shape = wanted
+        self._build_board()
+        self._apply_settings()
+        self.elapsed_ms = 0
+        self._menu_status = self.game.status
+        if self._window is not None:
+            fit = getattr(self._window, "window_resize", None)  # the page refits its canvas
+            if fit is not None:
+                try:
+                    fit()
+                except Exception:
+                    pass
 
     # --- the loop ------------------------------------------------------------------------
 
@@ -137,6 +168,11 @@ class App:
                 self.game.resume()
                 self.audio.play("pause")
             return
+        if self.game.status is Status.READY and self.page is Page.GAME:
+            self._shape_wait_ms += dt_ms  # the title: follow the window if it was turned
+            if self._shape_wait_ms >= c.SHAPE_CHECK_MS:
+                self._shape_wait_ms = 0.0
+                self._fit_shape()
         if not self.game.running:
             return
         self._hold_stick()
@@ -207,9 +243,8 @@ class App:
             return "close"
         return "menu" if self.game.status is Status.PLAYING else None
 
-    @staticmethod
-    def _over_button(pos: tuple[int, int]) -> bool:
-        return pygame.Rect(c.MENU_BUTTON).collidepoint(pos)
+    def _over_button(self, pos: tuple[int, int]) -> bool:
+        return pygame.Rect(self.shape.menu_button).collidepoint(pos)
 
     def _sync_menu(self) -> None:
         """Start from the top of the menu whenever the game moves to a new state."""
@@ -279,7 +314,7 @@ class App:
 
     def _dpad_hit(self, pos: tuple[int, int]) -> Direction | None:
         size = c.DPAD_SIZES[self.settings.pad_size]
-        return dpad_hit(pos, c.SCREEN_SIZE, self.settings.pad_side, size)
+        return dpad_hit(pos, self.shape.screen_size, self.settings.pad_side, size)
 
     def _touch_press(self, pos: tuple[int, int]) -> bool:
         """A press while playing starts a swipe, or presses an arrow. True if it was used."""
@@ -296,7 +331,7 @@ class App:
                 return True
         if self._steering_by_touch("joystick"):
             size = c.DPAD_SIZES[self.settings.pad_size]
-            centre = joystick_centre(c.SCREEN_SIZE, self.settings.pad_side, size)
+            centre = joystick_centre(self.shape.screen_size, self.settings.pad_side, size)
             if self._stick.press(pos, centre, joystick_radius(size)):
                 self._steer_stick(self._stick.move(pos))
                 return True
@@ -413,6 +448,8 @@ class App:
             self._choose(panel.rows[self.selected].id)
 
     def _choose(self, row_id: str) -> None:
+        if row_id == menu.PLAY:
+            self._fit_shape()  # a new game is the moment to change shape
         game = self.game
         if row_id == menu.PLAY:
             self.interval_ms = (

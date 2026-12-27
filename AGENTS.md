@@ -23,6 +23,7 @@ CI (`.github/workflows/test.yml`) runs `ruff check`, `ruff format --check`, `ty 
 src/main.py            entry point for the desktop and for pygbag; in the browser it also hides the page's loading screen and reports errors to the console
 src/snake/game.py      rules: Grid, Game, Direction, Status. Must not import pygame.
 src/snake/layout.py    pixel rect of each cell (plain tuples). Must not import pygame.
+src/snake/shape.py     the board's two shapes (wide, tall), the window geometry each gives, and which suits the page. No pygame.
 src/snake/motion.py    smooth movement between cells: path, corner rounding, resampling, heading, the swelling of a meal. No pygame.
 src/snake/face.py      the face's timing and state: look, blink, mouth, tongue. No pygame.
 src/snake/particles.py flying specks for effects (position, velocity, life). No pygame.
@@ -49,13 +50,13 @@ docs/ROADMAP.md        what is built and what is planned
 
 ## Things to know
 
-- Positions are `(column, row)` tuples. `layout.cell_rects(...)[row][column]` gives the pixel rect. The window is the board plus a frame and a score bar; all sizes derive from `COLUMNS`, `ROWS`, `CELL_SIZE`, `GAP`, `MARGIN` and `HUD_HEIGHT` in `constants.py`.
+- Positions are `(column, row)` tuples. `layout.cell_rects(...)[row][column]` gives the pixel rect. The window is the board plus a frame and a score bar; for the wide board (the desktop's) all sizes derive from `COLUMNS`, `ROWS`, `CELL_SIZE`, `GAP`, `MARGIN` and `HUD_HEIGHT` in `constants.py`.
 - Rules tick on a fixed timestep: `App.update(dt)` makes a move each time `App.interval_ms` (set by the difficulty) has passed, and drawing happens every frame with `progress` (0 to 1) through the current move. There are no pygame timers.
 - `Game.steer()` only queues a turn (two at most); `Game.step()` makes it. Turns straight back are ignored unless the snake is one cell. Nothing moves the snake except `step()`.
 - `Game` keeps `previous_snake` and `grew` from the last move so the renderer can slide between the two states (`motion.snake_path`). Anything new that changes the snake must keep these right.
 - Motion and animation maths goes in pure modules with unit tests; `render.py` only draws what they return.
 - The fixed-timestep loop avoids `pygame.time.set_timer`, which pygbag lacks, so the same loop runs in the browser.
-- A test checks that `snake.game`, `snake.layout`, `snake.motion`, `snake.face`, `snake.particles`, `snake.synth`, `snake.settings`, `snake.graphics`, `snake.stats`, `snake.touch`, `snake.menu` and `snake.storage` import without pygame. Keep it that way.
+- A test checks that `snake.game`, `snake.layout`, `snake.motion`, `snake.face`, `snake.particles`, `snake.synth`, `snake.settings`, `snake.graphics`, `snake.stats`, `snake.shape`, `snake.touch`, `snake.menu` and `snake.storage` import without pygame. Keep it that way.
 
 ## Conventions
 
@@ -92,6 +93,9 @@ docs/ROADMAP.md        what is built and what is planned
 - Enter on the title starts the game because "Play" is highlighted first. The highlight resets when the game's status changes.
 - Settings are saved to `settings.json` in the per-user folder from `pygame.system.get_pref_path("snake-game", "fake-snake")`, written to a temporary file and renamed. A missing or damaged file means defaults; a write failure is ignored. **`App()` with no `settings_path` never reads or writes a file**, so tests pass `settings_path=tmp_path / "settings.json"` when they want persistence.
 - Fonts are bundled (Lilita One for headings, buttons and the score; Varela Round for small text) because a web build has no system fonts. Keep each font's licence beside it. `Fonts` caches the fonts and the rendered text, so draw text through it and never build a font per frame.
+- **Two board shapes.** Wide (12 x 9, the desktop and a phone held sideways) and tall (8 x 13, a phone held upright): `shape.Shape` has the columns, rows, side margin and everything derived (`screen_size`, `board_origin`, `menu_button`, `stats_y`, `start`). `constants.py` keeps the wide numbers (`COLUMNS`, `SCREEN_SIZE`, ...; a test checks `WIDE` agrees), so use `app.shape`/`renderer.shape` for anything that must follow the shape, never `c.SCREEN_SIZE`. Why: the page scales one fixed canvas to the screen, so a wide board on a phone held upright was a 390 x 312 strip on a 390 x 844 screen (cells 29 px); the tall board fills it (cells 47 px, measured at a 390 px width). `App` picks the shape from the page's size when it starts (`shape.choose`, with a gap between the two thresholds so a window near square does not flip), looks again every `SHAPE_CHECK_MS` on the title, and when Play is chosen; **never mid-game**, because a new shape is a new window, game and renderer. The desktop never asks, so it stays wide. The tall frame is thinner at the sides (`TALL_SIDE_MARGIN`): width is what limits a phone, so each pixel of frame there takes from every cell; the bottom keeps `MARGIN` for the board's raised edge.
+- **A panel wider than the board is drawn smaller to fit** (`ui._measure` gives a `scale`; `PanelLayout.scale`), because the settings pages need about 450 px and the tall board is 428. The rows' and arrows' hit areas are scaled with it, so draw and click still agree. Finished panels are cached on `Fonts` (bounded), which made drawing them cheaper than before the scaling.
+- **The page is pinned to the screen** (`html { position: fixed; inset: 0; overflow: hidden }` in `web/page.tmpl`). Measured: without it a canvas wider than the screen (the wide board, from holding the phone sideways) stretched the phone's page, and turning it upright again left the page that wide, so the game overflowed. A browser test turns a phone and back.
 - The title panel sits at the top of the board so it does not cover the snake's start cell; a test checks that. Keep new title content short enough to stay clear of it.
 
 ## Graphics options and the frame-rate readout

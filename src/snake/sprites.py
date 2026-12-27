@@ -6,6 +6,7 @@ from snake import constants as c
 from snake import touch
 from snake.game import Direction
 from snake.layout import Rect
+from snake.shape import WIDE, Shape
 
 _SCALE = 4  # sprites are drawn this much larger, then scaled down, to smooth the edges
 
@@ -18,12 +19,12 @@ def _blend(a: c.Colour, b: c.Colour, t: float) -> c.Colour:
     )
 
 
-def make_board(rects: list[list[Rect]]) -> pygame.Surface:
+def make_board(rects: list[list[Rect]], shape: Shape = WIDE) -> pygame.Surface:
     """The frame, the raised board with its checkered tiles, and the grooves between them."""
-    surface = pygame.Surface(c.SCREEN_SIZE)
+    surface = pygame.Surface(shape.screen_size)
     surface.fill(c.FRAME)
-    ox, oy = c.BOARD_ORIGIN
-    board = pygame.Rect(ox, oy, c.BOARD_WIDTH, c.BOARD_HEIGHT)
+    ox, oy = shape.board_origin
+    board = pygame.Rect(ox, oy, shape.board_width, shape.board_height)
 
     # The board's thickness, seen from a little above, then its top.
     pygame.draw.rect(

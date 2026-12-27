@@ -24,7 +24,7 @@ uv run python src/main.py
 ## Controls
 
 - **Mouse or touch**: click a menu row to choose it, and the arrows on a setting to change it. The button at the top right opens the pause menu, and closes menus again.
-- **Touch**: swipe to turn (one drag can turn more than once), use the on-screen arrows, or use the virtual joystick; the arrows and the joystick sit in a bottom corner of your choice. Which one is a setting; by default a swipe steers as soon as a touch screen is detected. On a phone held upright the game is a strip with space above and below it, and a swipe that starts in that space steers too.
+- **Touch**: swipe to turn (one drag can turn more than once), use the on-screen arrows, or use the virtual joystick; the arrows and the joystick sit in a bottom corner of your choice. Which one is a setting; by default a swipe steers as soon as a touch screen is detected. Held upright, a phone gets a tall board that fills the screen; held sideways, or on a computer, it is the wide board. The board changes shape between games, on the title or when you press Play, never in the middle of one. A swipe that starts outside the board steers too.
 - **Arrow keys** or **W A S D** move around the menus, and steer the snake while you play. The turn happens on the snake's next move; up to two quick turns are remembered.
 - **Enter** or **Space** chooses the highlighted menu item (Play, Play again, Resume, Settings...)
 - **P** or **Esc** pauses and resumes (the game also pauses when you switch away from the window). After choosing Resume the game counts 3, 2, 1 before the snake moves, so you can get your hands ready; Esc during the count goes back to the menu. **Esc** or **Backspace** also leaves the settings.
