@@ -4,6 +4,7 @@ import math
 
 import pytest
 
+from snake import motion
 from snake.motion import (
     arc_lengths,
     bulge_scales,
@@ -309,3 +310,39 @@ def test_a_path_shorter_than_the_taper_is_not_full_width():
 def test_a_zero_length_taper_changes_nothing_until_the_very_end():
     assert tail_scale(4.0, 5.0, 0.0, 0.1) == 1.0
     assert tail_scales([0.0, 1.0, 2.0], 2.0, 0.0, 0.1) == [1.0, 1.0, 1.0]
+
+
+# --- wrap-around -------------------------------------------------------------------------------
+
+
+def test_a_wrapped_snake_is_laid_out_as_one_run():
+    assert motion.unwrap([(0, 4), (11, 4), (10, 4)], 12, 9) == [(0, 4), (-1, 4), (-2, 4)]
+    assert motion.unwrap([(5, 0), (5, 8), (5, 7)], 12, 9) == [(5, 0), (5, -1), (5, -2)]
+    assert motion.unwrap([(2, 2), (3, 2)], 12, 9) == [(2, 2), (3, 2)]  # nothing to do
+
+
+def test_the_move_across_a_seam_is_one_cell_long_in_the_run():
+    before, after = motion.unwrap_move([(11, 4), (10, 4)], [(0, 4), (11, 4)], 12, 9)
+    assert before == [(11, 4), (10, 4)] and after[0] == (12, 4)
+    path = motion.snake_path(before, after, 0.5, False)
+    assert path[0] == (12.0, 4.5)  # half way from (11, 4)'s centre to (12, 4)'s
+    assert all(abs(a[0] - b[0]) < 1.01 for a, b in zip(path, path[1:], strict=False))
+
+
+def test_points_are_folded_back_onto_the_board():
+    assert motion.wrap_point((12.25, -0.5), 12, 9) == (0.25, 8.5)
+    assert motion.wrap_point((3.0, 4.0), 12, 9) == (3.0, 4.0)
+
+
+def test_a_point_near_an_edge_shows_again_on_the_other_side():
+    assert motion.seam_copies((6.0, 4.0), 12, 9, 0.7) == []
+    assert motion.seam_copies((0.5, 4.0), 12, 9, 0.7) == [(12.5, 4.0)]
+    assert motion.seam_copies((11.75, 4.0), 12, 9, 0.7) == [(-0.25, 4.0)]
+    corner = motion.seam_copies((0.5, 8.75), 12, 9, 0.7)
+    assert sorted(corner) == sorted([(12.5, 8.75), (0.5, -0.25), (12.5, -0.25)])
+
+
+def test_the_shorter_way_round():
+    assert motion.shortest(11.0, 12) == -1.0
+    assert motion.shortest(-7.0, 12) == 5.0
+    assert motion.shortest(2.0, 12) == 2.0

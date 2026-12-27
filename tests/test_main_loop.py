@@ -1986,11 +1986,12 @@ CLEAR_ROW = menu.EXTRAS_ROWS.index(menu.CLEAR_SCORES)
 
 
 def open_extras(app):
-    """From the title: Settings, More options, Extras."""
+    """From the title: Settings, More options, Extras, with the highlight on Clear all scores."""
     open_page(app, MORE_PAGE_ROW)
     go_to_row(app, EXTRAS_ROW)
     app.handle(key(pygame.K_RETURN))
     assert app.page.value == "extras"
+    go_to_row(app, CLEAR_ROW)
 
 
 def app_with_a_score(tmp_path):
@@ -2149,3 +2150,57 @@ def test_keys_of_your_own_are_remembered(tmp_path):
     again.handle(key(pygame.K_RETURN))
     again.update(0)
     assert again._direction_of(pygame.K_l) is Direction.RIGHT
+
+
+# --- variants -----------------------------------------------------------------------------------
+
+VARIANTS_ROW = menu.EXTRAS_ROWS.index(menu.OPEN_VARIANTS)
+
+
+def open_variants(app):
+    open_page(app, MORE_PAGE_ROW)
+    go_to_row(app, EXTRAS_ROW)
+    app.handle(key(pygame.K_RETURN))
+    go_to_row(app, VARIANTS_ROW)
+    app.handle(key(pygame.K_RETURN))
+    assert app.page.value == "variants"
+
+
+def test_the_variants_page_changes_the_settings_and_they_are_off_to_begin_with(app):
+    open_variants(app)
+    assert [r.value for r in app.panel().rows[:3]] == ["Solid", "Off", "Off"]
+    app.handle(key(pygame.K_RIGHT))
+    app.handle(key(pygame.K_DOWN))
+    app.handle(key(pygame.K_RIGHT))
+    app.handle(key(pygame.K_DOWN))
+    app.handle(key(pygame.K_RIGHT))
+    assert (app.settings.walls, app.settings.obstacles, app.settings.bonus_food) == (
+        "wrap",
+        "few",
+        True,
+    )
+
+
+def test_a_variant_takes_effect_when_a_game_starts_not_before(app):
+    app.settings.walls, app.settings.obstacles, app.settings.bonus_food = "wrap", "many", True
+    assert not app.game.wrap and app.game.obstacles == frozenset()
+    app.handle(key(pygame.K_RETURN))  # Play
+    assert app.game.wrap and app.game.bonus_on and len(app.game.obstacles) > 0
+
+
+def test_the_ordinary_game_has_none_of_them(started):
+    assert not started.game.wrap and not started.game.bonus_on and not started.game.obstacles
+
+
+def test_a_game_with_a_variant_is_not_scored(tmp_path):
+    app = scoring_app(tmp_path)
+    app.settings.walls = "wrap"
+    finish(app, 9)
+    assert app.page.value == "game"  # no initials asked for
+    assert app.scores.tables == {}
+
+
+def test_changing_a_variant_in_the_pause_menu_waits_for_the_next_game(started):
+    started.game.pause()
+    started.settings.walls = "wrap"
+    assert not started.game.wrap

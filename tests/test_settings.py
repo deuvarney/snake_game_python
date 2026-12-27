@@ -391,3 +391,31 @@ def test_the_initials_are_saved_and_a_damaged_value_means_the_default():
     assert Settings().initials == "AAA"
     for bad in ("qrs", "QR", "QRST", 5, None, "Q S"):
         assert Settings.from_dict({"initials": bad}).initials == "AAA"
+
+
+def test_variants_default_to_off_and_are_saved_and_loaded():
+    from snake.settings import variant_in_use
+
+    settings = Settings()
+    assert (settings.walls, settings.obstacles, settings.bonus_food) == ("solid", "off", False)
+    assert not variant_in_use(settings)
+    settings.walls, settings.obstacles, settings.bonus_food = "wrap", "few", True
+    again = Settings.from_dict(settings.to_dict())
+    assert (again.walls, again.obstacles, again.bonus_food) == ("wrap", "few", True)
+    assert variant_in_use(again)
+    assert variant_in_use(Settings(walls="wrap"))
+    assert variant_in_use(Settings(obstacles="many"))
+    assert variant_in_use(Settings(bonus_food=True))
+
+
+def test_a_damaged_variant_falls_back_to_the_ordinary_game():
+    settings = Settings.from_dict({"walls": "teleport", "obstacles": 7, "bonus_food": "yes"})
+    assert (settings.walls, settings.obstacles, settings.bonus_food) == ("solid", "off", False)
+
+
+def test_the_variants_adjust_like_other_choices():
+    settings = Settings()
+    settings.adjust("walls", +1)
+    settings.adjust("obstacles", +1, wrap=True)
+    settings.adjust("bonus_food", +1)
+    assert (settings.walls, settings.obstacles, settings.bonus_food) == ("wrap", "few", True)

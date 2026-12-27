@@ -24,6 +24,7 @@ class Palette:
     apple_bits: tuple[Colour, ...]  # what an eaten apple bursts into
     snake_bits: tuple[Colour, ...]  # and a dead snake
     ring: tuple[Colour, Colour] | None = None  # (dark edge, bright ring) round the apple
+    bonus: Layers = ()  # the timed bonus food: gold, and never ringed, so it is not the apple
 
 
 STANDARD = Palette(
@@ -34,6 +35,7 @@ STANDARD = Palette(
     apple=tuple(c.APPLE_LAYERS),
     apple_bits=tuple(c.APPLE_BITS),
     snake_bits=tuple(c.SNAKE_BITS),
+    bonus=tuple(c.BONUS_LAYERS),
 )
 
 COLOUR_BLIND = Palette(
@@ -64,6 +66,7 @@ COLOUR_BLIND = Palette(
     apple_bits=((248, 156, 12), (196, 104, 0), (255, 198, 64), (255, 232, 140), (255, 255, 255)),
     snake_bits=((24, 78, 170), (52, 122, 222), (104, 172, 246), (194, 226, 255)),
     ring=((14, 24, 32), (255, 255, 255)),
+    bonus=tuple(c.BONUS_LAYERS),
 )
 
 PALETTES = {"standard": STANDARD, "colour_blind": COLOUR_BLIND}

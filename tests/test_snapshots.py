@@ -259,3 +259,28 @@ def test_the_same_frame_is_drawn_twice_exactly(check):
         frames(renderer, game, 5, View(), progress=0.4)
         pictures.append(pygame.image.tobytes(renderer.screen, "RGB"))
     assert pictures[0] == pictures[1]
+
+
+def test_a_snake_going_through_a_wall_with_wrap_around(check):
+    renderer, game = scene()
+    game.wrap = True
+    game.start()
+    place(
+        game,
+        [(0, 4), (11, 4), (10, 4), (9, 4), (8, 4), (7, 4)],
+        previous=[(11, 4), (10, 4), (9, 4), (8, 4), (7, 4), (6, 4)],
+        food=(3, 2),
+    )
+    frames(renderer, game, 2, View(difficulty="Regular", button="menu"), progress=0.5)
+    check("wrap", renderer.screen)
+
+
+def test_obstacles_and_a_bonus(check):
+    renderer, game = scene()
+    game.obstacle_level = "many"
+    game.bonus_on = True
+    game.start()
+    place(game, [(7, 4), (6, 4), (5, 4), (4, 4)], food=(11, 0))
+    game.bonus, game.bonus_left = (9, 6), 11
+    frames(renderer, game, 3, View(difficulty="Regular", button="menu"))
+    check("obstacles_bonus", renderer.screen)

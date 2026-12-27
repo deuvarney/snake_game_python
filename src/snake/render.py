@@ -9,7 +9,7 @@ import pygame
 from snake import constants as c
 from snake import palette as palettes
 from snake.face import Face
-from snake.game import Game, Status
+from snake.game import BONUS_MOVES, Game, Status
 from snake.graphics import Graphics
 from snake.layout import Rect
 from snake.menu import View
@@ -20,12 +20,16 @@ from snake.motion import (
     mark_distances,
     points_at,
     resample,
+    seam_copies,
+    shortest,
     smooth,
     snake_path,
     stride_indices,
     tail_scale,
     tail_scales,
     trim_path,
+    unwrap_move,
+    wrap_point,
 )
 from snake.particles import Particles
 from snake.shape import WIDE, Shape
@@ -33,8 +37,11 @@ from snake.sprites import (
     make_apple,
     make_blob_shadow,
     make_board,
+    make_bonus,
     make_dpad_buttons,
     make_joystick,
+    make_rock,
+    make_wrap_board,
 )
 from snake.touch import dpad_buttons, joystick_centre
 from snake.ui import Fonts, draw_menu_button, draw_panel, draw_text
@@ -80,6 +87,7 @@ class Renderer:
         self._shake_ms = 0.0
         self.rects = rects
         self._dt_ms = 0
+        self._wrap: tuple[int, int] | None = None  # the board's size while a wrapped snake is drawn
         self._debug_path: list[tuple[float, float]] = []  # what the snake was drawn along
         self._debug_shade: pygame.Surface | None = None
         self.centres_x = [left + w / 2 for left, _, w, _ in rects[0]]
@@ -95,6 +103,12 @@ class Renderer:
         self.board = make_board(rects, shape)
         self.apple = make_apple(c.FOOD_RADIUS, self.palette)
         self.apple_shadow = make_blob_shadow(c.FOOD_RADIUS)
+        self.bonus = make_bonus(c.FOOD_RADIUS, self.palette)
+        first = rects[0][0]
+        self.rock = make_rock(first[2], first[3])
+        self._wrap_board: pygame.Surface | None = (
+            None  # made the first time a wrapped game is drawn
+        )
         self.pad_side = "right"  # where the on-screen arrows are, and how big; the app sets these
         self.pad_size = "medium"
         self._dpad_sprites: dict[int, dict] = {}  # made once for each size that is used
@@ -108,6 +122,7 @@ class Renderer:
         if palette is not self.palette:
             self.palette = palette
             self.apple = make_apple(c.FOOD_RADIUS, palette)
+            self.bonus = make_bonus(c.FOOD_RADIUS, palette)
 
     # --- coordinates ---------------------------------------------------------------
 
@@ -159,7 +174,8 @@ class Renderer:
         self._track_effects(game, progress)
         self.particles.update(self._dt_ms)
 
-        self.screen.blit(self.board, (0, 0))
+        self.screen.blit(self._board_for(game), (0, 0))
+        self._draw_obstacles(game)
         self._draw_hud(game, view)
         self._draw_stats(view)
         self._draw_footer(view)
@@ -361,6 +377,36 @@ class Renderer:
             )
         self.screen.blit(sprite, sprite.get_rect(center=centre))
 
+    def _board_for(self, game: Game) -> pygame.Surface:
+        """The board; with a dashed edge when the walls are doors."""
+        if not game.wrap:
+            return self.board
+        if self._wrap_board is None:
+            self._wrap_board = make_wrap_board(self.board, self.shape)
+        return self._wrap_board
+
+    def _draw_obstacles(self, game: Game) -> None:
+        for column, row in game.obstacles:
+            self.screen.blit(self.rock, self.rects[row][column])
+
+    def _draw_bonus(self, game: Game, progress: float, lift: float) -> None:
+        """The bonus, with a ring that runs down as its moves run out."""
+        if game.bonus is None:
+            return
+        cx, cy = self._cell_centre(game.bonus)
+        self._blit_sprite(self.apple_shadow, (cx + 3, cy + c.FOOD_RADIUS * 0.8), 1.0)
+        self._blit_sprite(self.bonus, (cx, cy - lift), 1.0)
+        left = min(max((game.bonus_left + (1 - progress)) / BONUS_MOVES, 0.0), 1.0)
+        radius = c.FOOD_RADIUS + 7
+        box = pygame.Rect(0, 0, 2 * radius, 2 * radius)
+        box.center = (round(cx), round(cy))
+        start = math.pi / 2
+        end = start + 2 * math.pi * left
+        pygame.draw.arc(
+            self.screen, c.BONUS_RING_EDGE, box.inflate(2, 2), start, end, c.BONUS_RING_WIDTH + 2
+        )
+        pygame.draw.arc(self.screen, c.BONUS_RING, box, start, end, c.BONUS_RING_WIDTH)
+
     def _draw_food(self, game: Game, progress: float, now_ms: int) -> None:
         """The food, bobbing. Just after eating, the eaten one shrinks away as the head
         arrives and the new one grows in."""
@@ -369,12 +415,15 @@ class Renderer:
         if self.reduced_motion:
             lift = c.BOB_HEIGHT  # it sits still
         just_ate = game.last_eaten is not None and game.running
+        self._draw_bonus(game, progress, lift)
 
         if just_ate and progress < 1:
             cx, cy = self._cell_centre(game.last_eaten)
             shrink = (1 - progress) ** 1.5
             self._blit_sprite(self.apple_shadow, (cx + 3, cy + c.FOOD_RADIUS * 0.8), shrink)
-            self._blit_sprite(self.apple, (cx, cy - lift * shrink), shrink)
+            eaten = self.bonus if game.bonus_eaten else self.apple
+            self._blit_sprite(eaten, (cx, cy - lift * shrink), shrink)
+            just_ate = not game.bonus_eaten  # a bonus eaten leaves the ordinary food where it was
 
         if game.food is not None:
             cx, cy = self._cell_centre(game.food)
@@ -446,7 +495,14 @@ class Renderer:
         return layer
 
     def _draw_snake(self, game: Game, progress: float) -> None:
-        path = smooth(snake_path(game.previous_snake, game.snake, progress, game.grew))
+        # With wrap-around walls the snake is laid out as one unbroken run (off the board where
+        # it crosses an edge), moved and smoothed there, and folded back to draw (see motion.py).
+        wrap = (game.grid.columns, game.grid.rows) if game.wrap else None
+        self._wrap = wrap
+        before, after = game.previous_snake, game.snake
+        if wrap:
+            before, after = unwrap_move(before, after, *wrap)
+        path = smooth(snake_path(before, after, progress, game.grew))
         flash = 0.0
         if self._death_ms is not None:
             # The snake flashes, then falls away from the tail, leaving puffs behind.
@@ -459,7 +515,7 @@ class Renderer:
             if fade > 0:
                 total = sum(math.dist(a, b) for a, b in zip(path, path[1:], strict=False))
                 path = trim_path(path, total * (1 - fade**1.4))
-                x, y = self._pixels(path[-1])
+                x, y = self._pixels(wrap_point(path[-1], *wrap) if wrap else path[-1])
                 self.particles.burst(
                     x,
                     y,
@@ -474,8 +530,24 @@ class Renderer:
         # shrink as the spacing grows to keep the same distance between the ones they use.
         spacing = c.SMOOTHNESS_SPACING[self.graphics.smoothness]
         cells = resample(path, spacing)
-        body = self._pixels_many(cells)
         scale = self._scale = c.SUPERSAMPLE if self.graphics.smooth else 1
+
+        # Meals swell the body where they are. A meal in cell i is at distance
+        # progress + i - 1 from the head: it moves with the body, and the head arrives
+        # in a new cell as progress reaches 1.
+        distances = arc_lengths(cells)
+        meals = [progress + i - 1 for i in game.meals]
+        widths = bulge_scales(distances, meals, distances[-1], c.BULGE_SIZE, c.BULGE_WIDTH)
+        # The body narrows to a point at the tail. A meal's swelling is left to fade out before
+        # it gets there (bulge_scales), so the two do not fight.
+        tapers = tail_scales(distances, distances[-1], c.TAIL_TAPER, c.TAIL_TIP)
+        widths = [w * t for w, t in zip(widths, tapers, strict=True)]
+
+        head_copies: list[tuple[float, float]] = []
+        if wrap:
+            cells, widths, head_cells = self._fold(cells, widths, *wrap)
+            head_copies = self._pixels_many(head_cells)
+        body = self._pixels_many(cells)
 
         # Work on just the part of the screen the snake covers, at a larger size.
         pad = (
@@ -490,17 +562,6 @@ class Renderer:
         ).clip(self.screen.get_rect())
         layer = self._snake_layer(area.w * scale, area.h * scale)
         origin = area.topleft
-
-        # Meals swell the body where they are. A meal in cell i is at distance
-        # progress + i - 1 from the head: it moves with the body, and the head arrives
-        # in a new cell as progress reaches 1.
-        distances = arc_lengths(cells)
-        meals = [progress + i - 1 for i in game.meals]
-        widths = bulge_scales(distances, meals, distances[-1], c.BULGE_SIZE, c.BULGE_WIDTH)
-        # The body narrows to a point at the tail. A meal's swelling is left to fade out before
-        # it gets there (bulge_scales), so the two do not fight.
-        tapers = tail_scales(distances, distances[-1], c.TAIL_TAPER, c.TAIL_TIP)
-        widths = [w * t for w, t in zip(widths, tapers, strict=True)]
 
         discs = self._discs(body, c.BODY_RADIUS, widths, scale, origin)
         shadow_stride = self._stride(c.SHADOW_STRIDE, spacing)
@@ -519,23 +580,47 @@ class Renderer:
         facing = heading(path, fallback)
         to_food = None
         if game.food is not None:
-            to_food = (game.food[0] + 0.5 - path[0][0], game.food[1] + 0.5 - path[0][1])
+            here = wrap_point(path[0], *wrap) if wrap else path[0]
+            to_food = (game.food[0] + 0.5 - here[0], game.food[1] + 0.5 - here[1])
+            if wrap:  # the shorter way round, which may be through a wall
+                to_food = (shortest(to_food[0], wrap[0]), shortest(to_food[1], wrap[1]))
         self.face.update(self._dt_ms, facing, to_food)
 
-        head = body[0]
         simple_face = self.graphics.face == "simple"
-        if not simple_face:
-            self._draw_tongue(layer, head, facing, origin)
-        head_disc = self._discs([head], c.HEAD_RADIUS, [1.0], scale, origin)
-        self._draw_tube(layer, head_disc, self.palette.head, [1] * len(self.palette.head))
-        if not simple_face:
-            self._draw_mouth(layer, head, facing, origin)
-        self._draw_eyes(layer, head, facing, origin)
+        for head in (body[0], *head_copies):  # (a head at a seam shows on both sides)
+            if not simple_face:
+                self._draw_tongue(layer, head, facing, origin)
+            head_disc = self._discs([head], c.HEAD_RADIUS, [1.0], scale, origin)
+            self._draw_tube(layer, head_disc, self.palette.head, [1] * len(self.palette.head))
+            if not simple_face:
+                self._draw_mouth(layer, head, facing, origin)
+            self._draw_eyes(layer, head, facing, origin)
 
         picture = layer if scale == 1 else pygame.transform.smoothscale(layer, area.size)
         if flash > 0:
             picture.fill((int(210 * flash),) * 3, special_flags=pygame.BLEND_RGB_ADD)
+        if wrap:
+            self.screen.set_clip(self.board_rect)  # what crossed an edge shows only on the board
         self.screen.blit(picture, area.topleft)
+        self.screen.set_clip(None)
+
+    @staticmethod
+    def _fold(cells, widths, columns, rows):
+        """The body's points folded back onto the board, each with a copy beside it where it
+        is near an edge (so what crosses an edge shows on both sides), in the same order, with
+        their widths. Also the head's copies, which are drawn on their own."""
+        margin = c.WRAP_MARGIN
+        points, wide, head_extra = [], [], []
+        for index, (cell, width) in enumerate(zip(cells, widths, strict=True)):
+            here = wrap_point(cell, columns, rows)
+            copies = seam_copies(here, columns, rows, margin)
+            points.append(here)
+            wide.append(width)
+            points.extend(copies)
+            wide.extend([width] * len(copies))
+            if index == 0:
+                head_extra = copies
+        return points, wide, head_extra
 
     @staticmethod
     def _ellipse(layer, colour, centre, forward, semi_forward, semi_side, scale, origin, steps=24):
@@ -666,7 +751,7 @@ class Renderer:
         wanted = mark_distances(c.MARK_SPACING, length)
         for cell, distance in zip(points_at(path, wanted), wanted, strict=False):
             size = tail_scale(distance, length, c.TAIL_TAPER, c.TAIL_TIP)  # narrower near the tip
-            x, y = self._pixels(cell)
+            x, y = self._pixels(wrap_point(cell, *self._wrap) if self._wrap else cell)
             x += lx * c.BODY_RADIUS * 0.2
             y += ly * c.BODY_RADIUS * 0.2
             centre = ((x - origin[0]) * scale, (y - origin[1]) * scale)

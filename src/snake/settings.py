@@ -7,6 +7,7 @@ from enum import Enum
 from snake import constants as c
 from snake import graphics as gfx
 from snake import keys, scores, shape, touch
+from snake.game import OBSTACLE_SHARE
 from snake.graphics import Graphics
 
 VERSION = 1
@@ -50,7 +51,11 @@ def speed_up_interval(base_ms: int, score: int) -> int:
 
 
 # The settings that are one of a list of choices, cheapest or smallest first: name -> choices.
+WALLS = ("solid", "wrap")
+OBSTACLES = tuple(OBSTACLE_SHARE)  # off, few, many
 CHOICE_FIELDS: dict[str, tuple[str, ...]] = {
+    "walls": WALLS,
+    "obstacles": OBSTACLES,
     "touch": touch.MODES,
     "pad_side": touch.PAD_SIDES,
     "pad_size": touch.PAD_SIZES,
@@ -66,6 +71,7 @@ SWITCH_FIELDS = {
     "speed_up": "speed_up",
     "reduced_motion": "reduced_motion",
     "colour_blind": "colour_blind",
+    "bonus_food": "bonus_food",
 }
 
 
@@ -89,6 +95,9 @@ class Settings:
     reduced_motion: bool = False  # no shake, flash, flying bits, bobbing or zooming
     colour_blind: bool = False  # blue and orange with a ringed apple, not green and red
     initials: str = scores.DEFAULT_INITIALS  # three letters, for the next high score
+    walls: str = "solid"  # variants, read when a game starts: "wrap" makes the walls doors
+    obstacles: str = "off"  # "few" or "many" deadly blocks on the board
+    bonus_food: bool = False  # a timed extra food now and then
     key_bindings: dict[str, str] = field(default_factory=dict)  # direction -> extra key's name
 
     @property
@@ -137,6 +146,7 @@ class Settings:
             "speed_up": self.speed_up,
             "reduced_motion": self.reduced_motion,
             "colour_blind": self.colour_blind,
+            "bonus_food": self.bonus_food,
             "initials": self.initials,
             "keys": dict(self.key_bindings),
             **{name: getattr(self, name) for name in CHOICE_FIELDS},
@@ -158,6 +168,7 @@ class Settings:
             "speed_up",
             "reduced_motion",
             "colour_blind",
+            "bonus_food",
         ):
             if isinstance(data.get(field_name), bool):
                 setattr(settings, field_name, data[field_name])
@@ -187,3 +198,8 @@ def save_settings(settings: Settings, store) -> None:
     """Save to the store. A store that cannot be written to raises OSError."""
     if store is not None:
         store.write(json.dumps(settings.to_dict()))
+
+
+def variant_in_use(settings: Settings) -> bool:
+    """Whether these settings play a different game from the ordinary one."""
+    return settings.walls != "solid" or settings.obstacles != "off" or settings.bonus_food

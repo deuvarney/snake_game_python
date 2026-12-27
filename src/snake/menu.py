@@ -11,7 +11,7 @@ from snake import graphics as gfx
 from snake import keys, shape, touch
 from snake import scores as board
 from snake.game import Direction, Status
-from snake.settings import GRAPHICS_PREFIX, Difficulty, Settings
+from snake.settings import GRAPHICS_PREFIX, OBSTACLES, WALLS, Difficulty, Settings
 
 # Row ids: what choosing a row does.
 PLAY = "play"
@@ -190,6 +190,7 @@ SCORES = "scores"
 INITIALS = "initials"
 EXTRAS = "extras"
 KEYS = "keys"
+VARIANTS = "variants"
 TOUCH = "touch"
 GRAPHICS = "graphics"
 PERFORMANCE = "performance"
@@ -197,6 +198,7 @@ OPEN_TOUCH = "open_touch"
 OPEN_PERFORMANCE = "open_performance"
 OPEN_EXTRAS = "open_extras"
 OPEN_KEYS = "open_keys"
+OPEN_VARIANTS = "open_variants"
 KEY_PREFIX = "key_"
 CLEAR_SCORES = "clear_scores"
 MAX_ROWS = 8
@@ -226,7 +228,8 @@ MORE_ROWS = (
     OPEN_EXTRAS,
     BACK,
 )
-EXTRAS_ROWS = (CLEAR_SCORES, BACK)
+EXTRAS_ROWS = (OPEN_VARIANTS, CLEAR_SCORES, BACK)
+VARIANTS_ROWS = ("walls", "obstacles", "bonus_food", BACK)
 KEYS_ROWS = (*(KEY_PREFIX + d for d in keys.DIRECTIONS), BACK)
 TOUCH_ROWS = ("touch", "pad_side", "pad_size", "swipe_feel", BACK)
 GRAPHICS_ROWS = (
@@ -252,6 +255,7 @@ PAGE_ROWS = {
     SCORES: SCORES_ROWS,
     INITIALS: INITIALS_ROWS,
     EXTRAS: EXTRAS_ROWS,
+    VARIANTS: VARIANTS_ROWS,
     KEYS: KEYS_ROWS,
     TOUCH: TOUCH_ROWS,
     GRAPHICS: GRAPHICS_ROWS,
@@ -264,10 +268,12 @@ OPENS = {
     OPEN_PERFORMANCE: PERFORMANCE,
     OPEN_EXTRAS: EXTRAS,
     OPEN_KEYS: KEYS,
+    OPEN_VARIANTS: VARIANTS,
 }
 PARENT = {
     MORE: SETTINGS,
     EXTRAS: MORE,
+    VARIANTS: EXTRAS,
     KEYS: MORE,
     TOUCH: MORE,
     GRAPHICS: SETTINGS,
@@ -390,6 +396,21 @@ def keys_panel(
     )
 
 
+VARIANTS_NOTE = "Next game. Games with a variant are not scored."
+_WALL_NAMES = {"solid": "Solid", "wrap": "Wrap"}
+
+
+def variants_panel(settings: Settings, selected: int = 0) -> Panel:
+    """Other ways to play. They change the rules, so each is off by default."""
+    rows = [
+        _choice("walls", "Walls", WALLS, settings.walls, _WALL_NAMES),
+        _choice("obstacles", "Obstacles", OBSTACLES, settings.obstacles),
+        _switch("bonus_food", "Bonus food", settings.bonus_food),
+        Row(BACK, "Back"),
+    ]
+    return _page("Variants", rows, selected, VARIANTS_NOTE)
+
+
 def extras_panel(selected: int = 0, confirm_clear: bool = False, any_scores: bool = True) -> Panel:
     """Things that are not settings: for now, forgetting the best scores (which asks twice)."""
     if not any_scores:
@@ -399,7 +420,8 @@ def extras_panel(selected: int = 0, confirm_clear: bool = False, any_scores: boo
     else:
         clear = Row(CLEAR_SCORES, "Clear all scores")
     note = "Clearing removes every best score, on every difficulty."
-    return _page("Extras", [clear, Row(BACK, "Back")], selected, note)
+    rows = [Row(OPEN_VARIANTS, "Variants"), clear, Row(BACK, "Back")]
+    return _page("Extras", rows, selected, note)
 
 
 def scores_panel(
@@ -512,6 +534,8 @@ def page_panel(
     key_note: str | None = None,
 ) -> Panel:
     """The panel for a settings page, by name."""
+    if page == VARIANTS:
+        return variants_panel(settings, selected)
     if page == KEYS:
         return keys_panel(settings, selected, waiting, key_note)
     if page == EXTRAS:
