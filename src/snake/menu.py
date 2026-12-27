@@ -37,7 +37,7 @@ class Panel:
     tone: str = "normal"  # "normal", "win" or "lose": the heading's colour
     note: str | None = None
     hints: tuple[tuple[tuple[str, ...], str], ...] = ()  # (keys, what they do)
-    anchor: str = "top"  # "top" keeps clear of the snake's start; "centre" for the big one
+    anchor: str = "top"  # "top" keeps clear of the snake's start (the title); "centre" for the rest
     min_width: int = 0  # at least this wide, so a panel whose text changes keeps its size
 
 
@@ -92,7 +92,7 @@ def game_panel(
             Row(OPEN_SETTINGS, "Settings"),
             Row(MAIN_MENU, "Main menu"),
         )
-        return Panel("Paused", rows, selected, hints=(MOVE, SELECT, RESUME_HINT))
+        return Panel("Paused", rows, selected, hints=(MOVE, SELECT, RESUME_HINT), anchor="centre")
     rows = (
         Row(PLAY, "Play again" if status in (Status.LOST, Status.WON) else "Play"),
         Row(OPEN_SETTINGS, "Settings"),
@@ -103,6 +103,7 @@ def game_panel(
             rows,
             selected,
             tone="win",
+            anchor="centre",
             note=f"You filled the whole board. Final score: {score}",
             hints=(MOVE, SELECT, SOUND_HINT),
         )
@@ -112,6 +113,7 @@ def game_panel(
             rows,
             selected,
             tone="lose",
+            anchor="centre",
             note=f"Final score: {score}",
             hints=(MOVE, SELECT, SOUND_HINT),
         )

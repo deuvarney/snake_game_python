@@ -12,6 +12,7 @@ from snake.layout import cell_rects
 from snake.menu import View, game_panel
 from snake.motion import snake_path
 from snake.render import Renderer
+from snake.ui import panel_layout
 
 
 @pytest.fixture
@@ -355,11 +356,10 @@ def draw_with_panel(renderer, game, now_ms=0, progress=1.0):
     renderer.draw(game, progress, now_ms, View(panel=game_panel(game.status)))
 
 
-def panel_visible(renderer):
-    """Whether the dark menu panel is on screen: look just inside its top edge."""
-    x = c.BOARD_ORIGIN[0] + c.BOARD_WIDTH // 2 - 170
-    y = c.BOARD_ORIGIN[1] + c.PANEL_TOP + 6
-    return renderer.screen.get_at((x, y)).r < 25
+def panel_visible(renderer, status):
+    """Whether the dark menu panel for this status is on screen: look just inside its top edge."""
+    rect = panel_layout(renderer.fonts, game_panel(status), renderer.board_rect).rect
+    return renderer.screen.get_at((rect.left + 20, rect.top + 6)).r < 25
 
 
 def test_the_game_over_panel_waits_for_the_death_animation(renderer, game):
@@ -369,23 +369,23 @@ def test_the_game_over_panel_waits_for_the_death_animation(renderer, game):
     for _ in range(5):
         now += 16
         draw_with_panel(renderer, game, now)
-    assert not panel_visible(renderer)
+    assert not panel_visible(renderer, Status.LOST)
     for _ in range(60):
         now += 16
         draw_with_panel(renderer, game, now)
-    assert panel_visible(renderer)
+    assert panel_visible(renderer, Status.LOST)
 
 
 def test_the_title_panel_shows_before_the_game(renderer, game):
     game.status = Status.READY
     draw_with_panel(renderer, game)
-    assert panel_visible(renderer)
+    assert panel_visible(renderer, Status.READY)
 
 
 def test_no_panel_is_drawn_while_playing(renderer, game):
     game.food = (0, 0)
     renderer.draw(game, 1.0, 0, View(panel=game_panel(game.status)))
-    assert not panel_visible(renderer)
+    assert not panel_visible(renderer, Status.PAUSED)
 
 
 def test_pausing_darkens_the_board_and_shows_a_panel(renderer, game):
@@ -397,7 +397,7 @@ def test_pausing_darkens_the_board_and_shows_a_panel(renderer, game):
     draw_with_panel(renderer, game, 16)
     dimmed = renderer.screen.get_at(probe)
     assert dimmed.g < lit.g - 30
-    assert panel_visible(renderer)
+    assert panel_visible(renderer, Status.PAUSED)
 
 
 def test_pausing_does_not_clear_effects_and_resuming_does_not_restart_them(renderer, game):
