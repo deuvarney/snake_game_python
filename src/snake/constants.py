@@ -70,6 +70,9 @@ SHADOW_PASSES = {"soft": ((5, 26), (3, 36), (1, 46)), "simple": ((3, 46),), "off
 SIMPLE_BODY_LAYERS = (0, 2, 4)  # which of BODY_LAYERS "simple" body shading keeps
 BULGE_SIZE = 0.38  # how much wider the body gets round a meal, as a fraction of its width
 BULGE_WIDTH = 0.5  # how many cells long the swelling is, roughly
+TAIL_TAPER = 1.3  # cells over which the body narrows to the tail's tip, so it ends in a point
+TAIL_TIP = 0.1  # how wide the very end is, as a fraction of the body (not quite nothing: a point
+# one disc wide would show as a speck)
 MARK_SPACING = 0.9  # cells between the markings along the back
 SHADOW_OFFSET = (6, 9)  # pixels
 LIGHT = (-0.35, -0.45)  # which way the light comes from, as a fraction of a radius

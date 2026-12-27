@@ -14,6 +14,8 @@ from snake.motion import (
     smooth,
     snake_path,
     stride_indices,
+    tail_scale,
+    tail_scales,
     trim_path,
 )
 
@@ -268,3 +270,42 @@ def test_stride_indices_take_every_nth_and_always_the_last():
     assert stride_indices(5, 1) == [0, 1, 2, 3, 4]
     assert stride_indices(1, 4) == [0]
     assert stride_indices(0, 2) == []
+
+
+# --- the tail's taper -----------------------------------------------------------------------------
+
+
+def test_the_body_is_full_width_until_the_taper_begins():
+    assert tail_scale(0.0, 10.0, 1.6, 0.1) == 1.0
+    assert tail_scale(8.4, 10.0, 1.6, 0.1) == pytest.approx(1.0)
+
+
+def test_the_width_is_smallest_at_the_last_point_and_never_grows_towards_it():
+    distances = [i * 0.05 for i in range(201)]  # a path 10 cells long
+    scales = tail_scales(distances, 10.0, 1.6, 0.1)
+    assert scales[-1] == pytest.approx(0.1) == min(scales)
+    assert all(later <= earlier for earlier, later in zip(scales, scales[1:], strict=False))
+
+
+def test_the_taper_is_a_straight_line_so_the_end_is_a_triangle():
+    halfway = tail_scale(10.0 - 0.8, 10.0, 1.6, 0.1)
+    assert halfway == pytest.approx((1.0 + 0.1) / 2)
+    quarter = tail_scale(10.0 - 1.2, 10.0, 1.6, 0.1)  # a quarter of the way into the taper
+    assert (1.0 - halfway) == pytest.approx(2 * (1.0 - quarter))
+
+
+def test_tail_scales_agrees_with_tail_scale_at_every_point():
+    distances = [0.0, 0.7, 3.0, 4.1, 5.0, 5.2, 5.9, 6.0]
+    assert tail_scales(distances, 6.0) == [tail_scale(d, 6.0) for d in distances]
+
+
+def test_a_path_shorter_than_the_taper_is_not_full_width():
+    """A snake of one cell, partway through a move, has almost no tail to taper."""
+    scales = tail_scales([0.0, 0.3], 0.3, 1.6, 0.1)
+    assert scales[-1] == pytest.approx(0.1)
+    assert 0.1 < scales[0] < 1.0
+
+
+def test_a_zero_length_taper_changes_nothing_until_the_very_end():
+    assert tail_scale(4.0, 5.0, 0.0, 0.1) == 1.0
+    assert tail_scales([0.0, 1.0, 2.0], 2.0, 0.0, 0.1) == [1.0, 1.0, 1.0]

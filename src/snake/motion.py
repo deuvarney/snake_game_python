@@ -165,6 +165,26 @@ def bulge_scales(
     return [1 + size * swell for swell in swells]
 
 
+def tail_scale(distance: float, length: float, taper: float = 1.6, tip: float = 0.1) -> float:
+    """How wide the body is at this distance from the head, as a multiplier, so it narrows to a
+    point at the tail: 1 until `taper` before the end of the path, then falling in a straight line
+    (a cone, which draws as a triangle) to `tip` at the very end. Measured from the tail, so a
+    path that is shorter than the taper (a snake of one cell, mid-move) is not full width."""
+    behind = min(max((length - distance) / taper, 0.0), 1.0) if taper > 0 else 1.0
+    return tip + (1 - tip) * behind
+
+
+def tail_scales(
+    distances: Sequence[float], length: float, taper: float = 1.6, tip: float = 0.1
+) -> list[float]:
+    """tail_scale at each of the ascending distances. Only the points in the taper are worked
+    out, since this runs every frame and the rest are 1."""
+    scales = [1.0] * len(distances)
+    for i in range(bisect_left(distances, length - taper), len(distances)):
+        scales[i] = tail_scale(distances[i], length, taper, tip)
+    return scales
+
+
 def stride_indices(count: int, step: int) -> list[int]:
     """Indices 0, step, 2 * step ... of a list of `count`, and always the last one.
 
