@@ -23,7 +23,16 @@ import pytest
 from snake import constants as c
 from snake.game import Status
 from snake.layout import cell_rects
-from snake.menu import OPEN_TOUCH, SETTINGS_ROWS, game_panel, settings_panel, touch_panel
+from snake.menu import (
+    MORE_ROWS,
+    OPEN_MORE,
+    OPEN_TOUCH,
+    SETTINGS_ROWS,
+    game_panel,
+    more_panel,
+    settings_panel,
+    touch_panel,
+)
 from snake.settings import Settings
 from snake.ui import Fonts, panel_layout
 
@@ -215,7 +224,10 @@ def test_a_touch_screen_can_tap_through_the_menus_and_change_the_touch_setting(s
             seconds=15,
         )
         settings = panel_layout(fonts, settings_panel(Settings()), board)
-        tap(settings.rows[SETTINGS_ROWS.index(OPEN_TOUCH)].center)  # "Touch controls" opens a page
+        tap(settings.rows[SETTINGS_ROWS.index(OPEN_MORE)].center)  # "More options" opens a page
+        page.wait_for_timeout(700)
+        more = panel_layout(fonts, more_panel(Settings()), board)
+        tap(more.rows[MORE_ROWS.index(OPEN_TOUCH)].center)  # and "Touch controls" another
         page.wait_for_timeout(700)
         controls = panel_layout(fonts, touch_panel(Settings()), board)
         tap(controls.arrows[0][1].center)  # its first row, Controls: right arrow, Auto -> Swipe

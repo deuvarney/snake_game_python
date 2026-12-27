@@ -4,6 +4,7 @@ import json
 from dataclasses import dataclass, field
 from enum import Enum
 
+from snake import constants as c
 from snake import graphics as gfx
 from snake import shape, touch
 from snake.graphics import Graphics
@@ -42,6 +43,12 @@ class Difficulty(Enum):
         return next((d for d in cls if d.key == key), None)
 
 
+def speed_up_interval(base_ms: int, score: int) -> int:
+    """The time for one move with Speed-up on: the difficulty's own interval, shortened a little
+    for each point down to a floor. A pure function of the two, so it is easy to test and tune."""
+    return round(base_ms * max(c.SPEEDUP_FLOOR, 1 - c.SPEEDUP_STEP * max(score, 0)))
+
+
 # The settings that are one of a list of choices, cheapest or smallest first: name -> choices.
 CHOICE_FIELDS: dict[str, tuple[str, ...]] = {
     "touch": touch.MODES,
@@ -52,7 +59,12 @@ CHOICE_FIELDS: dict[str, tuple[str, ...]] = {
     "board_shape": shape.CHOICES,
 }
 # Those that are on or off: the name a row adjusts it by -> the field it is kept in.
-SWITCH_FIELDS = {"sound": "sound", "turn_sound": "turn_sound", "fps": "show_fps"}
+SWITCH_FIELDS = {
+    "sound": "sound",
+    "turn_sound": "turn_sound",
+    "fps": "show_fps",
+    "speed_up": "speed_up",
+}
 
 
 @dataclass
@@ -71,6 +83,7 @@ class Settings:
     board_shape: str = (
         "auto"  # "auto" follows the page (tall on a phone held upright), or wide or tall
     )
+    speed_up: bool = False  # the snake gets faster as the score rises
 
     @property
     def master_volume(self) -> float:
@@ -115,6 +128,7 @@ class Settings:
             "graphics": self.graphics.to_dict(),
             "show_fps": self.show_fps,
             "turn_sound": self.turn_sound,
+            "speed_up": self.speed_up,
             **{name: getattr(self, name) for name in CHOICE_FIELDS},
         }
 
@@ -127,7 +141,7 @@ class Settings:
         difficulty = Difficulty.from_key(data.get("difficulty"))
         if difficulty is not None:
             settings.difficulty = difficulty
-        for field_name in ("sound", "show_fps", "turn_sound"):
+        for field_name in ("sound", "show_fps", "turn_sound", "speed_up"):
             if isinstance(data.get(field_name), bool):
                 setattr(settings, field_name, data[field_name])
         volume = data.get("volume")

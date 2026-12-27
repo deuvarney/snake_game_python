@@ -18,6 +18,7 @@ OPEN_SETTINGS = "settings"
 MAIN_MENU = "menu"
 BACK = "back"
 OPEN_GRAPHICS = "graphics"
+OPEN_MORE = "open_more"
 
 
 @dataclass(frozen=True)
@@ -130,6 +131,7 @@ def game_panel(
 # would not fit on the board (a test checks).
 
 SETTINGS = "settings"
+MORE = "more"
 TOUCH = "touch"
 GRAPHICS = "graphics"
 PERFORMANCE = "performance"
@@ -139,14 +141,15 @@ MAX_ROWS = 8
 
 SETTINGS_ROWS = (
     "difficulty",
+    "speed_up",
     "sound",
     "volume",
-    "turn_sound",
-    OPEN_TOUCH,
     "quality",
     OPEN_GRAPHICS,
+    OPEN_MORE,
     BACK,
 )
+MORE_ROWS = (OPEN_TOUCH, "turn_sound", BACK)
 TOUCH_ROWS = ("touch", "pad_side", "pad_size", "swipe_feel", BACK)
 GRAPHICS_ROWS = (
     *(GRAPHICS_PREFIX + option for option in gfx.LOOKS_OPTIONS),
@@ -162,12 +165,18 @@ PERFORMANCE_ROWS = (
 )
 PAGE_ROWS = {
     SETTINGS: SETTINGS_ROWS,
+    MORE: MORE_ROWS,
     TOUCH: TOUCH_ROWS,
     GRAPHICS: GRAPHICS_ROWS,
     PERFORMANCE: PERFORMANCE_ROWS,
 }
-OPENS = {OPEN_TOUCH: TOUCH, OPEN_GRAPHICS: GRAPHICS, OPEN_PERFORMANCE: PERFORMANCE}
-PARENT = {TOUCH: SETTINGS, GRAPHICS: SETTINGS, PERFORMANCE: GRAPHICS}  # where Back goes
+OPENS = {
+    OPEN_MORE: MORE,
+    OPEN_TOUCH: TOUCH,
+    OPEN_GRAPHICS: GRAPHICS,
+    OPEN_PERFORMANCE: PERFORMANCE,
+}
+PARENT = {MORE: SETTINGS, TOUCH: MORE, GRAPHICS: SETTINGS, PERFORMANCE: GRAPHICS}  # where Back goes
 
 SETTINGS_WIDTH = 520  # wide enough for the longest note, so the pages never change size
 
@@ -208,6 +217,7 @@ def settings_panel(settings: Settings, selected: int = 0, in_game: bool = False)
             can_decrease=index > 0,
             can_increase=index < len(options) - 1,
         ),
+        _switch("speed_up", "Speed-up", settings.speed_up),
         _switch("sound", "Sound", settings.sound),
         Row(
             "volume",
@@ -216,8 +226,6 @@ def settings_panel(settings: Settings, selected: int = 0, in_game: bool = False)
             can_decrease=settings.volume > 0,
             can_increase=settings.volume < 100,
         ),
-        _switch("turn_sound", "Turn click", settings.turn_sound),
-        Row(OPEN_TOUCH, "Touch controls"),
         Row(
             "quality",
             "Graphics",
@@ -226,14 +234,29 @@ def settings_panel(settings: Settings, selected: int = 0, in_game: bool = False)
             can_increase=preset in ("low", "medium"),
         ),
         Row(OPEN_GRAPHICS, "Customise graphics"),
+        Row(OPEN_MORE, "More options"),
         Row(BACK, "Back"),
     ]
     speed = (
-        f"{settings.difficulty.label}: {settings.difficulty.moves_per_second:.1f} moves a second."
+        f"{settings.difficulty.label}: {settings.difficulty.moves_per_second:.1f} moves a second"
     )
+    speed += " to start, then faster." if settings.speed_up else "."
     return _page(
         "Settings", rows, selected, speed + (" Applies to the next game." if in_game else "")
     )
+
+
+MORE_NOTE = "Touch controls and the turn click."
+
+
+def more_panel(settings: Settings, selected: int = 0) -> Panel:
+    """Options that do not fit on the settings page."""
+    rows = [
+        Row(OPEN_TOUCH, "Touch controls"),
+        _switch("turn_sound", "Turn click", settings.turn_sound),
+        Row(BACK, "Back"),
+    ]
+    return _page("More options", rows, selected, MORE_NOTE)
 
 
 TOUCH_NOTE = "Auto swipes once a touch screen is detected."
@@ -295,6 +318,8 @@ def performance_panel(settings: Settings, selected: int = 0) -> Panel:
 
 def page_panel(page: str, settings: Settings, selected: int = 0, in_game: bool = False) -> Panel:
     """The panel for a settings page, by name."""
+    if page == MORE:
+        return more_panel(settings, selected)
     if page == TOUCH:
         return touch_panel(settings, selected)
     if page == GRAPHICS:

@@ -15,7 +15,7 @@ from snake.game import Direction, Game, Grid, Status
 from snake.layout import cell_rects
 from snake.menu import Panel, View
 from snake.render import Renderer
-from snake.settings import Settings, load_settings, save_settings
+from snake.settings import Settings, load_settings, save_settings, speed_up_interval
 from snake.shape import SHAPES, WIDE, Shape, pick, window_size
 from snake.stats import FrameStats
 from snake.storage import BrowserStore, FileStore, in_browser
@@ -51,8 +51,9 @@ SELECT_KEYS = (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE)
 class Page(Enum):
     GAME = "game"  # the board, with the title, pause or game-over panel when not playing
     SETTINGS = "settings"
-    TOUCH = "touch"  # these three are opened from the settings page (performance, from
-    GRAPHICS = "graphics"  # graphics); Back goes to the page they were opened from
+    MORE = "more"  # these four are opened from the settings page (touch, from more; performance,
+    TOUCH = "touch"  # from graphics); Back goes to the page they were opened from
+    GRAPHICS = "graphics"
     PERFORMANCE = "performance"
 
 
@@ -88,6 +89,8 @@ class App:
         self._return_selected: list[int] = []  # and to each page a sub-page was opened from
         self._menu_status = self.game.status
         self.interval_ms = self.settings.difficulty.interval_ms  # for the game in progress
+        self._base_interval_ms = self.interval_ms  # the difficulty's, before any speed-up
+        self._speed_up = False  # whether the game in progress speeds up as it scores
         self.elapsed_ms = 0  # time since the last move
         self.mouse: tuple[int, int] | None = None  # where the pointer last was
         self.countdown_ms: float | None = None  # time left of the get-ready count after a pause
@@ -194,6 +197,8 @@ class App:
             self.game.step()
             self.elapsed_ms -= self.interval_ms
             self.audio.play_events(self.game.take_events())
+            if self._speed_up:
+                self.interval_ms = speed_up_interval(self._base_interval_ms, self.game.score)
 
     @property
     def progress(self) -> float:
@@ -465,9 +470,9 @@ class App:
             self._fit_shape()  # a new game is the moment to change shape
         game = self.game
         if row_id == menu.PLAY:
-            self.interval_ms = (
-                self.settings.difficulty.interval_ms
-            )  # a new speed starts with a new game
+            # a new speed (and the speed-up choice) starts with a new game
+            self._base_interval_ms = self.interval_ms = self.settings.difficulty.interval_ms
+            self._speed_up = self.settings.speed_up
             game.start()
             self.elapsed_ms = 0
         elif row_id == menu.RESUME:

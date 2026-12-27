@@ -17,6 +17,10 @@ SCREEN_HEIGHT = HUD_HEIGHT + BOARD_HEIGHT + MARGIN
 SCREEN_SIZE = (SCREEN_WIDTH, SCREEN_HEIGHT)
 MENU_BUTTON_SIZE = (48, 32)
 MENU_BUTTON = (SCREEN_WIDTH - MARGIN - MENU_BUTTON_SIZE[0], HUD_HEIGHT // 2 - 13, *MENU_BUTTON_SIZE)
+# Speed-up: with it on, each point shortens the move interval by SPEEDUP_STEP of the difficulty's
+# own, down to SPEEDUP_FLOOR of it (reached at 20 points), so Expert never gets faster than 75 ms.
+SPEEDUP_STEP = 0.02
+SPEEDUP_FLOOR = 0.6
 # The tall board, for a window taller than it is wide (a phone held upright). About as many cells as
 # the wide one, so a game is about as long. Chosen by the page's width / height: below TALL_BELOW it
 # is tall, above WIDE_ABOVE it is wide, and in between whichever it was (so it does not flip back

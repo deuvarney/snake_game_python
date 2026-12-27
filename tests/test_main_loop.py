@@ -9,7 +9,7 @@ from snake import constants as c
 from snake import menu, touch
 from snake.app import App
 from snake.game import Direction, Status
-from snake.settings import Difficulty
+from snake.settings import Difficulty, speed_up_interval
 from snake.stats import FrameStats
 from snake.storage import FileStore
 
@@ -334,8 +334,9 @@ def open_page(app, row):
 
 
 def go_to_row(app, index):
-    for _ in range(index - app.selected):
-        app.handle(key(pygame.K_DOWN))
+    way = pygame.K_DOWN if index > app.selected else pygame.K_UP
+    for _ in range(abs(index - app.selected)):
+        app.handle(key(way))
 
 
 def test_the_back_row_leaves_settings(app):
@@ -366,7 +367,7 @@ def test_enter_goes_round_the_choices(app):
 
 def test_sound_and_volume_can_be_changed(app):
     open_settings(app)
-    app.handle(key(pygame.K_DOWN))
+    go_to_row(app, menu.SETTINGS_ROWS.index("sound"))
     app.handle(key(pygame.K_LEFT))
     assert not app.settings.sound and app.audio.muted
     app.handle(key(pygame.K_RIGHT))
@@ -583,7 +584,7 @@ def test_clicking_the_arrows_changes_a_setting(app):
 
 def test_clicking_a_choice_goes_round_and_clicking_back_leaves(app):
     app.handle(click(row_centre(app, 1)))
-    app.handle(click(row_centre(app, 1)))  # the sound row
+    app.handle(click(row_centre(app, menu.SETTINGS_ROWS.index("sound"))))
     assert not app.settings.sound
     app.handle(click(row_centre(app, BACK_ROW)))
     assert app.page.value == "game"
@@ -902,7 +903,17 @@ def queued(app):
 
 
 MIDDLE = (300, 300)
-TOUCH_PAGE_ROW = menu.SETTINGS_ROWS.index(menu.OPEN_TOUCH)
+MORE_PAGE_ROW = menu.SETTINGS_ROWS.index(menu.OPEN_MORE)
+TOUCH_PAGE_ROW = menu.MORE_ROWS.index(menu.OPEN_TOUCH)  # on the More options page
+
+
+def open_touch(app):
+    """From the title, open Settings, then More options, then Touch controls."""
+    open_page(app, MORE_PAGE_ROW)
+    assert app.page.value == "more"
+    go_to_row(app, TOUCH_PAGE_ROW)
+    app.handle(key(pygame.K_RETURN))
+    assert app.page.value == "touch"
 
 
 def test_a_real_mouse_is_not_a_touch_but_a_finger_is(app):
@@ -1043,7 +1054,7 @@ def test_tapping_the_menus_still_works_in_every_touch_mode(app):
 
 def test_the_touch_setting_changes_from_the_settings_page_and_is_saved(tmp_path):
     first = settings_app(tmp_path)
-    open_page(first, TOUCH_PAGE_ROW)
+    open_touch(first)
     assert first.page.value == "touch" and first.panel().heading == "Touch controls"
     first.handle(key(pygame.K_RIGHT))
     assert first.settings.touch == "swipe"
@@ -1054,6 +1065,8 @@ def test_the_touch_setting_changes_from_the_settings_page_and_is_saved(tmp_path)
 
 def test_it_can_be_changed_by_tapping_its_arrows(app):
     open_settings(app)
+    app.handle(press(row_centre(app, MORE_PAGE_ROW)))
+    assert app.page.value == "more"
     app.handle(press(row_centre(app, TOUCH_PAGE_ROW)))
     assert app.page.value == "touch"
     app.handle(press(arrow_centre(app, 0, +1)))  # the first row: Controls
@@ -1087,11 +1100,15 @@ def test_a_desktop_does_not_ask_the_browser(app):
 
 def test_each_sub_page_goes_back_to_the_row_it_was_opened_from(app):
     open_settings(app)
+    go_to_row(app, MORE_PAGE_ROW)
+    app.handle(key(pygame.K_RETURN))
     go_to_row(app, TOUCH_PAGE_ROW)
     app.handle(key(pygame.K_RETURN))
     assert app.page.value == "touch"
     app.handle(key(pygame.K_ESCAPE))
-    assert app.page.value == "settings" and app.panel().selected == TOUCH_PAGE_ROW
+    assert app.page.value == "more" and app.panel().selected == TOUCH_PAGE_ROW
+    app.handle(key(pygame.K_ESCAPE))
+    assert app.page.value == "settings" and app.panel().selected == MORE_PAGE_ROW
 
     go_to_row(app, GRAPHICS_ROW)
     app.handle(key(pygame.K_RETURN))
@@ -1107,7 +1124,7 @@ def test_each_sub_page_goes_back_to_the_row_it_was_opened_from(app):
     assert app.page.value == "game"
 
 
-@pytest.mark.parametrize(("name", "row"), [("touch", TOUCH_PAGE_ROW), ("graphics", GRAPHICS_ROW)])
+@pytest.mark.parametrize(("name", "row"), [("more", MORE_PAGE_ROW), ("graphics", GRAPHICS_ROW)])
 def test_the_back_row_leaves_each_sub_page_for_the_settings(app, name, row):
     open_page(app, row)
     assert app.page.value == name
@@ -1129,7 +1146,7 @@ def test_the_corner_button_goes_back_one_page_from_performance(app):
 
 def test_left_and_right_on_a_row_that_opens_a_page_change_nothing(app):
     open_settings(app)
-    go_to_row(app, TOUCH_PAGE_ROW)
+    go_to_row(app, MORE_PAGE_ROW)
     before = app.settings.to_dict()
     app.handle(key(pygame.K_LEFT))
     app.handle(key(pygame.K_RIGHT))
@@ -1138,25 +1155,28 @@ def test_left_and_right_on_a_row_that_opens_a_page_change_nothing(app):
 
 def test_every_page_can_be_opened_and_changed_by_tapping(app):
     open_settings(app)
+    app.handle(press(row_centre(app, MORE_PAGE_ROW)))
     app.handle(press(row_centre(app, TOUCH_PAGE_ROW)))
     app.handle(press(arrow_centre(app, 1, -1)))  # Button side: left
     assert app.page.value == "touch" and app.settings.pad_side == "left"
     app.handle(press(row_centre(app, len(menu.TOUCH_ROWS) - 1)))  # Back
+    assert app.page.value == "more"
+    app.handle(press(row_centre(app, len(menu.MORE_ROWS) - 1)))  # Back
     assert app.page.value == "settings"
 
 
 # --- each new setting takes effect ---------------------------------------------------------------
 
 
-def change(app, page_row, row_id, step=+1):
-    """Open a sub-page from the title and change one of its rows with an arrow key."""
-    open_page(app, page_row)
+def change(app, row_id, step=+1):
+    """Open Touch controls from the title and change one of its rows with an arrow key."""
+    open_touch(app)
     go_to_row(app, list(menu.PAGE_ROWS[app.page.value]).index(row_id))
     app.handle(key(pygame.K_RIGHT if step > 0 else pygame.K_LEFT))
 
 
 def test_the_arrows_move_to_the_chosen_side_and_size_at_once(app):
-    change(app, TOUCH_PAGE_ROW, "pad_side", -1)
+    change(app, "pad_side", -1)
     assert app.renderer.pad_side == "left" and app.settings.pad_side == "left"
     go_to_row(app, 2)
     app.handle(key(pygame.K_RIGHT))
@@ -1193,8 +1213,8 @@ def test_swipe_sensitivity_changes_how_far_a_drag_must_go(started):
 
 def test_the_turn_click_setting_reaches_the_audio(app):
     assert app.audio.turn_click
-    open_settings(app)
-    go_to_row(app, menu.SETTINGS_ROWS.index("turn_sound"))
+    open_page(app, MORE_PAGE_ROW)
+    go_to_row(app, menu.MORE_ROWS.index("turn_sound"))
     app.handle(key(pygame.K_LEFT))
     assert not app.settings.turn_sound and not app.audio.turn_click
 
@@ -1488,3 +1508,42 @@ def test_a_page_that_cannot_be_told_is_fine():
     app.settings.touch = "swipe"
     app.handle(key(pygame.K_RETURN))
     app.update(16)  # no error
+
+
+# --- speed-up ---------------------------------------------------------------------------------------
+
+
+def test_without_speed_up_the_pace_stays_the_same_as_the_score_rises(app):
+    app.handle(key(pygame.K_RETURN))
+    app.game.score = 10
+    app.update(INTERVAL)
+    assert app.interval_ms == INTERVAL
+
+
+def test_with_speed_up_a_higher_score_makes_the_moves_come_sooner(app):
+    app.settings.speed_up = True
+    app.handle(key(pygame.K_RETURN))
+    assert app.interval_ms == INTERVAL
+    app.game.score = 10
+    app.update(INTERVAL)  # a move, which looks at the score
+    assert app.interval_ms == speed_up_interval(INTERVAL, 10) < INTERVAL
+
+
+def test_speed_up_starts_again_from_the_difficulty_on_a_new_game(app):
+    app.settings.speed_up = True
+    app.handle(key(pygame.K_RETURN))
+    app.game.score = 15
+    app.update(INTERVAL)
+    assert app.interval_ms < INTERVAL
+    app.game.reset()
+    app.handle(key(pygame.K_RETURN))
+    assert app.interval_ms == INTERVAL
+
+
+def test_speed_up_chosen_in_the_pause_menu_waits_for_the_next_game(started):
+    started.game.pause()
+    started.settings.adjust("speed_up", +1)
+    started.game.score = 15
+    started.game.resume()
+    started.update(INTERVAL)
+    assert started.interval_ms == INTERVAL
