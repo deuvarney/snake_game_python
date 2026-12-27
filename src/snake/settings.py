@@ -6,7 +6,7 @@ from enum import Enum
 
 from snake import constants as c
 from snake import graphics as gfx
-from snake import scores, shape, touch
+from snake import keys, scores, shape, touch
 from snake.graphics import Graphics
 
 VERSION = 1
@@ -89,6 +89,7 @@ class Settings:
     reduced_motion: bool = False  # no shake, flash, flying bits, bobbing or zooming
     colour_blind: bool = False  # blue and orange with a ringed apple, not green and red
     initials: str = scores.DEFAULT_INITIALS  # three letters, for the next high score
+    key_bindings: dict[str, str] = field(default_factory=dict)  # direction -> extra key's name
 
     @property
     def master_volume(self) -> float:
@@ -137,6 +138,7 @@ class Settings:
             "reduced_motion": self.reduced_motion,
             "colour_blind": self.colour_blind,
             "initials": self.initials,
+            "keys": dict(self.key_bindings),
             **{name: getattr(self, name) for name in CHOICE_FIELDS},
         }
 
@@ -164,6 +166,7 @@ class Settings:
             settings.volume = round(volume / VOLUME_STEP) * VOLUME_STEP
         settings.graphics = Graphics.from_dict(data.get("graphics"))
         settings.initials = scores.clean_initials(data.get("initials"))
+        settings.key_bindings = keys.clean(data.get("keys"))
         for name, choices in CHOICE_FIELDS.items():
             if data.get(name) in choices:
                 setattr(settings, name, data[name])

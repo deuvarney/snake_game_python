@@ -8,8 +8,8 @@ from dataclasses import dataclass
 from typing import Literal, overload
 
 from snake import graphics as gfx
+from snake import keys, shape, touch
 from snake import scores as board
-from snake import shape, touch
 from snake.game import Direction, Status
 from snake.settings import GRAPHICS_PREFIX, Difficulty, Settings
 
@@ -189,12 +189,15 @@ MORE = "more"
 SCORES = "scores"
 INITIALS = "initials"
 EXTRAS = "extras"
+KEYS = "keys"
 TOUCH = "touch"
 GRAPHICS = "graphics"
 PERFORMANCE = "performance"
 OPEN_TOUCH = "open_touch"
 OPEN_PERFORMANCE = "open_performance"
 OPEN_EXTRAS = "open_extras"
+OPEN_KEYS = "open_keys"
+KEY_PREFIX = "key_"
 CLEAR_SCORES = "clear_scores"
 MAX_ROWS = 8
 
@@ -215,6 +218,7 @@ SCORES_ROWS = ("scores_difficulty", "scores_speed_up", *RANK_ROWS, BACK)
 INITIALS_ROWS = (*LETTER_ROWS, SAVE_SCORE, BACK)
 MORE_ROWS = (
     OPEN_TOUCH,
+    OPEN_KEYS,
     "turn_sound",
     "reduced_motion",
     "colour_blind",
@@ -223,6 +227,7 @@ MORE_ROWS = (
     BACK,
 )
 EXTRAS_ROWS = (CLEAR_SCORES, BACK)
+KEYS_ROWS = (*(KEY_PREFIX + d for d in keys.DIRECTIONS), BACK)
 TOUCH_ROWS = ("touch", "pad_side", "pad_size", "swipe_feel", BACK)
 GRAPHICS_ROWS = (
     *(GRAPHICS_PREFIX + option for option in gfx.LOOKS_OPTIONS),
@@ -236,13 +241,18 @@ PERFORMANCE_ROWS = (
     "fps",
     BACK,
 )
-NOT_SETTINGS = ("fullscreen", CLEAR_SCORES)  # rows that change something other than the settings
+NOT_SETTINGS = (
+    "fullscreen",
+    CLEAR_SCORES,
+    *KEYS_ROWS[:-1],
+)  # rows that change something other than the settings
 PAGE_ROWS = {
     SETTINGS: SETTINGS_ROWS,
     MORE: MORE_ROWS,
     SCORES: SCORES_ROWS,
     INITIALS: INITIALS_ROWS,
     EXTRAS: EXTRAS_ROWS,
+    KEYS: KEYS_ROWS,
     TOUCH: TOUCH_ROWS,
     GRAPHICS: GRAPHICS_ROWS,
     PERFORMANCE: PERFORMANCE_ROWS,
@@ -253,10 +263,12 @@ OPENS = {
     OPEN_GRAPHICS: GRAPHICS,
     OPEN_PERFORMANCE: PERFORMANCE,
     OPEN_EXTRAS: EXTRAS,
+    OPEN_KEYS: KEYS,
 }
 PARENT = {
     MORE: SETTINGS,
     EXTRAS: MORE,
+    KEYS: MORE,
     TOUCH: MORE,
     GRAPHICS: SETTINGS,
     PERFORMANCE: GRAPHICS,
@@ -342,6 +354,7 @@ def more_panel(settings: Settings, selected: int = 0, fullscreen: bool | None = 
     fullscreen now, or None where it cannot be (the desktop, an iPhone)."""
     rows = [
         Row(OPEN_TOUCH, "Touch controls"),
+        Row(OPEN_KEYS, "Keyboard controls"),
         _switch("turn_sound", "Turn click", settings.turn_sound),
         _switch("reduced_motion", "Reduced motion", settings.reduced_motion),
         _switch("colour_blind", "Colour-blind", settings.colour_blind),
@@ -352,6 +365,29 @@ def more_panel(settings: Settings, selected: int = 0, fullscreen: bool | None = 
         Row(BACK, "Back"),
     ]
     return _page("More options", rows, selected, MORE_NOTE)
+
+
+KEYS_NOTE = "Enter picks a key. Esc cancels, Del clears it."
+KEYS_WAIT_NOTE = "Press the key to use. Esc cancels."
+
+
+def keys_panel(
+    settings: Settings, selected: int = 0, waiting: str | None = None, note: str | None = None
+) -> Panel:
+    """One extra key for each direction, beside the arrows and WASD. `waiting` is the direction
+    that is listening for a key now; `note` says why the last key was refused."""
+    rows = []
+    for direction in keys.DIRECTIONS:
+        if direction == waiting:
+            value = "Press"
+        else:
+            name = settings.key_bindings.get(direction)
+            value = keys.label(name) if name else "None"
+        rows.append(Row(KEY_PREFIX + direction, keys.LABELS[direction], value))
+    rows.append(Row(BACK, "Back"))
+    return _page(
+        "Keyboard controls", rows, selected, note or (KEYS_WAIT_NOTE if waiting else KEYS_NOTE)
+    )
 
 
 def extras_panel(selected: int = 0, confirm_clear: bool = False, any_scores: bool = True) -> Panel:
@@ -472,8 +508,12 @@ def page_panel(
     fullscreen: bool | None = None,
     confirm_clear: bool = False,
     any_scores: bool = True,
+    waiting: str | None = None,
+    key_note: str | None = None,
 ) -> Panel:
     """The panel for a settings page, by name."""
+    if page == KEYS:
+        return keys_panel(settings, selected, waiting, key_note)
     if page == EXTRAS:
         return extras_panel(selected, confirm_clear, any_scores)
     if page == MORE:

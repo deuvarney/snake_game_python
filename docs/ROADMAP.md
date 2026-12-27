@@ -22,6 +22,7 @@ Size is a rough effort: small (an hour), medium (an afternoon), large (days).
 - The tests are type-checked too (`ty` covers `tests/`), and every unseeded random source in them is seeded
 - **Touch controls** (#17): swipe, on-screen arrows and a virtual joystick, a Touch controls page, a swipe that starts outside the board; **installable and offline** (#20): manifest, icons, a service worker, share-preview tags
 - **Fullscreen** (#43): F, and a Fullscreen row on More options, in the browser (the page does it; the canvas refits). Not on the desktop or an iPhone, where the row says so
+- **Keys of your own** (#41): a Keyboard controls page with one extra key for each direction, beside the arrows and WASD
 - **Clearing the scores**: More options > Extras > Clear all scores, which asks twice
 - A fix for a flaky web smoke test: the page could leave the canvas squeezed on a slow load, so clicks missed; the game now asks the page to refit
 - An MIT licence (#9); `main` requires the Ruff, Types, Tests and web smoke checks before a change merges (#8); README screenshots, a diagram and the design reasons, made by `tools/make_screenshots.py`; Open Graph and Twitter tags with a share picture
@@ -109,7 +110,7 @@ Each is its own pull request. They build on `motion.py` and the `progress` value
 Each of these changes how the game plays, so none is built until chosen.
 
 1. **Variants** (#15). Medium. Wrap-around walls, bonus food that times out, obstacles and levels.
-2. **Accessibility, what is left** (#16). Small to medium. Key rebinding (open as #41) and scaling the window.
+2. **Accessibility, what is left** (#16). Small. Scaling the window.
 3. **Online scores.** A server, so a separate decision from the local leaderboard.
 
 ## Planned: process
