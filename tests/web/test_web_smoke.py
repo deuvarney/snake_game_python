@@ -281,6 +281,42 @@ def test_developer_options_in_the_address_reach_the_game(site, tmp_path):
         browser.close()
 
 
+def test_the_f_key_takes_the_page_fullscreen_and_back(site, tmp_path):
+    """The game asks the page (window.toggle_fullscreen) a frame after the key, still inside the
+    browser's window for acting on a gesture, and the canvas is fitted to the page again."""
+    console = []
+    with sync_api.sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT})
+        page.add_init_script(BLOCK_AUTOPLAY)
+        page.on("console", lambda message: console.append(message.text))
+        page.goto(site)
+        wait_for(
+            page,
+            lambda: teal_share(pixels(page, tmp_path / "title.png")) > 0.2,
+            "the board never appeared",
+            console,
+        )
+        page.wait_for_timeout(1000)
+        assert page.evaluate("typeof window.toggle_fullscreen") == "function"
+        page.keyboard.press("f")
+        wait_for(
+            page,
+            lambda: page.evaluate("document.fullscreenElement !== null"),
+            "F did not take the page fullscreen",
+            console,
+        )
+        page.keyboard.press("f")
+        wait_for(
+            page,
+            lambda: page.evaluate("document.fullscreenElement === null"),
+            "F again did not leave fullscreen",
+            console,
+        )
+        assert not [line for line in console if "Traceback" in line], "\n".join(console)
+        browser.close()
+
+
 def snake_height(image):
     """How far down the snake's green is on average (its body is the only green)."""
     ys = [

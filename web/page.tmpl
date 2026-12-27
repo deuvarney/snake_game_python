@@ -707,6 +707,22 @@ frameborder="1"
     </script>
 
     <script type="application/javascript">
+    // Fullscreen. The game asks for it from Python a frame after a click or a key, which is
+    // inside the browser's short window for acting on a gesture. The canvas is fitted to the
+    // page again when the page changes size, so it follows in and out.
+    (function () {
+        window.toggle_fullscreen = function () {
+            if (document.fullscreenElement) {
+                document.exitFullscreen();
+            } else {
+                document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(function () {});
+            }
+        };
+        document.addEventListener("fullscreenchange", function () {
+            if (window.window_resize) window_resize();
+        });
+    })();
+
     // Swiping anywhere. The game only hears the canvas, and on a phone held upright the canvas
     // is a small strip with page above and below it. While the game says a swipe would steer
     // (swipe_anywhere(true), called from Python), a touch that starts outside the canvas is

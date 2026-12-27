@@ -1,6 +1,7 @@
 """The app: input handling, the fixed-timestep clock, and the main loop with scripted events."""
 
 import asyncio
+import types
 
 import pygame
 import pytest
@@ -1909,3 +1910,70 @@ def test_the_title_shows_no_scores_until_there_are_some_and_no_store_keeps_none(
     app.handle(key(pygame.K_RETURN))
     assert app.scores.best("regular") == 3
     assert App().scores.tables == {}  # a new app with no store starts empty
+
+
+# --- fullscreen -------------------------------------------------------------------------------
+
+
+class FullscreenPage:
+    def __init__(self, enabled=True):
+        self.document = types.SimpleNamespace(fullscreenEnabled=enabled, fullscreenElement=None)
+        self.asked = 0
+
+    def toggle_fullscreen(self):
+        self.asked += 1
+        self.document.fullscreenElement = None if self.document.fullscreenElement else object()
+
+    def swipe_anywhere(self, on):
+        pass
+
+
+FULLSCREEN_ROW = menu.MORE_ROWS.index("fullscreen")
+
+
+def open_more(app):
+    open_page(app, MORE_PAGE_ROW)
+    assert app.page.value == "more"
+
+
+def more_row(app, index):
+    panel = app.panel()
+    assert panel is not None
+    return panel.rows[index]
+
+
+def test_f_asks_the_page_for_fullscreen_and_again_to_leave():
+    page = FullscreenPage()
+    app = App(window=page)
+    app.handle(key(pygame.K_f))
+    assert page.asked == 1 and app._fullscreen_state() is True
+    app.handle(key(pygame.K_f))
+    assert page.asked == 2 and app._fullscreen_state() is False
+
+
+def test_f_does_nothing_on_the_desktop():
+    app = App()
+    app.handle(key(pygame.K_f))  # no page to ask, no error
+    assert app._fullscreen_state() is None
+
+
+def test_the_more_page_has_a_fullscreen_row_that_follows_the_page():
+    page = FullscreenPage()
+    app = App(window=page)
+    open_more(app)
+    go_to_row(app, FULLSCREEN_ROW)
+    row = more_row(app, FULLSCREEN_ROW)
+    assert row.id == "fullscreen" and row.value == "Off"
+    app.handle(key(pygame.K_RETURN))
+    assert page.asked == 1
+    assert more_row(app, FULLSCREEN_ROW).value == "On"
+
+
+def test_the_fullscreen_row_says_it_is_not_available_where_it_is_not():
+    for window in (None, FullscreenPage(enabled=False)):
+        app = App(window=window)
+        open_more(app)
+        go_to_row(app, FULLSCREEN_ROW)
+        row = more_row(app, FULLSCREEN_ROW)
+        assert row.value == "Not here" and not (row.can_decrease or row.can_increase)
+        app.handle(key(pygame.K_RETURN))  # nothing happens, and nothing breaks

@@ -29,6 +29,7 @@ uv run python src/main.py
 - **Enter** or **Space** chooses the highlighted menu item (Play, Play again, Resume, Settings...)
 - **P** or **Esc** pauses and resumes (the game also pauses when you switch away from the window). After choosing Resume the game counts 3, 2, 1 before the snake moves, so you can get your hands ready; Esc during the count goes back to the menu. **Esc** or **Backspace** also leaves the settings.
 - **M** mutes and unmutes the sound, on any screen
+- **F** goes fullscreen and back in the browser (also a row on More options; not on the desktop or an iPhone)
 - **F3** shows or hides the frame rate (fps, how long drawing takes, and how many frames came late) under the board
 - **F4** shows or hides the debug overlay, but only when a [developer option](#developer-options) is set
 

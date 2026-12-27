@@ -31,6 +31,7 @@ src/snake/face.py      the face's timing and state: look, blink, mouth, tongue. 
 src/snake/particles.py flying specks for effects (position, velocity, life). No pygame.
 src/snake/synth.py     the sound effects, made from maths (no audio files). No pygame.
 src/snake/audio.py     plays the synth sounds through the pygame mixer; silent if there is no device
+src/snake/fullscreen.py asking the browser page to go fullscreen and back (F, and a row on More options). No pygame.
 src/snake/storage.py   where settings are kept: FileStore (desktop), BrowserStore (local storage), MemoryStore. No pygame.
 src/snake/scores.py    the best scores per difficulty (and per Speed-up): Entry, Scores, load/save as JSON. No pygame.
 src/snake/settings.py  Difficulty (name -> move interval) and Settings; load/save as JSON. No pygame.
@@ -61,7 +62,7 @@ docs/ROADMAP.md        what is built and what is planned
 - `Game` keeps `previous_snake` and `grew` from the last move so the renderer can slide between the two states (`motion.snake_path`). Anything new that changes the snake must keep these right.
 - Motion and animation maths goes in pure modules with unit tests; `render.py` only draws what they return.
 - The fixed-timestep loop avoids `pygame.time.set_timer`, which pygbag lacks, so the same loop runs in the browser.
-- A test checks that `snake.game`, `snake.layout`, `snake.motion`, `snake.face`, `snake.particles`, `snake.synth`, `snake.settings`, `snake.graphics`, `snake.palette`, `snake.dev`, `snake.scores`, `snake.stats`, `snake.shape`, `snake.touch`, `snake.menu` and `snake.storage` import without pygame. Keep it that way.
+- A test checks that `snake.game`, `snake.layout`, `snake.motion`, `snake.face`, `snake.particles`, `snake.synth`, `snake.settings`, `snake.graphics`, `snake.palette`, `snake.dev`, `snake.scores`, `snake.stats`, `snake.shape`, `snake.touch`, `snake.menu` and `snake.storage` and `snake.fullscreen` import without pygame. Keep it that way.
 
 ## Conventions
 
