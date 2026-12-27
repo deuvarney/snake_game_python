@@ -1,6 +1,7 @@
 """Tuning values: sizes, timing, colours and fonts."""
 
-# Board: cells of CELL_SIZE pixels with GAP pixels between them, inside a frame
+# Board: cells of CELL_SIZE pixels with GAP pixels between them, inside a frame. The numbers below
+# are for the wide shape, which is the desktop window; see shape.py for the tall one.
 COLUMNS = 12
 ROWS = 9
 CELL_SIZE = 50
@@ -14,7 +15,20 @@ BOARD_ORIGIN = (MARGIN, HUD_HEIGHT)
 SCREEN_WIDTH = BOARD_WIDTH + 2 * MARGIN
 SCREEN_HEIGHT = HUD_HEIGHT + BOARD_HEIGHT + MARGIN
 SCREEN_SIZE = (SCREEN_WIDTH, SCREEN_HEIGHT)
-MENU_BUTTON = (SCREEN_WIDTH - MARGIN - 48, HUD_HEIGHT // 2 - 13, 48, 32)  # x, y, width, height
+MENU_BUTTON_SIZE = (48, 32)
+MENU_BUTTON = (SCREEN_WIDTH - MARGIN - MENU_BUTTON_SIZE[0], HUD_HEIGHT // 2 - 13, *MENU_BUTTON_SIZE)
+# The tall board, for a window taller than it is wide (a phone held upright). About as many cells as
+# the wide one, so a game is about as long. Chosen by the page's width / height: below TALL_BELOW it
+# is tall, above WIDE_ABOVE it is wide, and in between whichever it was (so it does not flip back
+# and forth). Checked on the title every SHAPE_CHECK_MS, and when a game starts; never mid-game.
+TALL_COLUMNS = 8
+TALL_ROWS = 13
+# The frame at the sides of the tall board. A phone's width is what limits the size of the board,
+# so every pixel of frame there is a pixel off each cell; the bottom keeps MARGIN for the board's edge.
+TALL_SIDE_MARGIN = 10
+TALL_BELOW = 0.85
+WIDE_ABOVE = 0.95
+SHAPE_CHECK_MS = 500
 CAPTION = "Fake Snake"
 
 # Timing

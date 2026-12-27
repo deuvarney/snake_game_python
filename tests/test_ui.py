@@ -115,6 +115,22 @@ def test_every_panel_fits_inside_the_board(name, panel, fonts, canvas, board):
     assert board.contains(rect), (name, rect)
 
 
+@pytest.mark.parametrize(("name", "panel"), ALL_PANELS, ids=[n for n, _ in ALL_PANELS])
+def test_every_panel_fits_inside_the_tall_board_and_its_window(name, panel, fonts):
+    from snake.shape import TALL
+
+    window = pygame.Surface(TALL.screen_size)
+    board = pygame.Rect(TALL.board_origin, (TALL.board_width, TALL.board_height))
+    rect = ui.draw_panel(window, fonts, panel, board)
+    assert board.contains(rect), (name, rect)
+    layout = ui.panel_layout(fonts, panel, board)
+    assert layout.rect == rect
+    for area, arrows in zip(layout.rows, layout.arrows, strict=True):
+        assert rect.contains(area), (name, area)  # the rows moved with the panel
+        if arrows:
+            assert all(rect.contains(a) for a in arrows), (name, arrows)
+
+
 @pytest.mark.parametrize("selected", range(len(SETTINGS_ROWS)))
 def test_every_row_can_be_highlighted(selected, fonts, canvas, board):
     ui.draw_panel(canvas, fonts, settings_panel(Settings(), selected), board)
@@ -226,11 +242,19 @@ def test_the_selected_row_is_drawn_as_a_green_button(fonts, board):
     assert second - first == c.ROW_HEIGHT + c.ROW_GAP  # the pill moved down one row
 
 
-def test_a_long_heading_widens_the_panel_instead_of_overflowing(fonts, canvas, board):
+def test_a_panel_too_wide_for_the_board_is_drawn_smaller_to_fit_and_stays_clickable(
+    fonts, canvas, board
+):
     panel = Panel("An extremely long heading for a small game panel", (Row("a", "OK"),))
     rect = ui.draw_panel(canvas, fonts, panel, board)
-    heading = fonts.text("display", c.HEADING_SIZE, panel.heading, c.TEXT, c.OUTLINE, 3)
-    assert rect.width >= heading.get_width() + 2 * c.PANEL_PAD_X
+    layout = ui.panel_layout(fonts, panel, board)
+    assert board.contains(rect) and rect == layout.rect
+    assert layout.scale < 1.0
+    assert rect.contains(layout.rows[0])  # the row's hit area moved with the panel
+
+
+def test_a_panel_that_fits_the_board_is_not_scaled(fonts, board):
+    assert ui.panel_layout(fonts, settings_panel(Settings()), board).scale == 1.0
 
 
 def test_a_panel_with_no_note_or_hints_still_draws(fonts, canvas, board):
@@ -369,3 +393,22 @@ def test_every_value_fits_between_its_arrows_and_clear_of_its_label(fonts):
                 assert 20 + label.get_width() <= left_arrow - 6, (page, row_id, row.label)
                 checked += 1
     assert checked > 100
+
+
+def test_a_kept_panel_draws_exactly_what_a_fresh_one_does(fonts, board):
+    panel = settings_panel(Settings(), 2)
+    first, second = pygame.Surface(c.SCREEN_SIZE), pygame.Surface(c.SCREEN_SIZE)
+    ui.draw_panel(first, fonts, panel, board)  # made
+    ui.draw_panel(second, fonts, panel, board)  # kept
+    assert pygame.image.tobytes(first, "RGB") == pygame.image.tobytes(second, "RGB")
+    assert len(fonts._panels) == 1
+
+
+def test_the_panels_kept_are_bounded_as_the_highlight_moves_about(fonts, canvas, board):
+    for _ in range(3):  # many more than the cache holds, with every row highlighted in turn
+        for selected in range(len(SETTINGS_ROWS)):
+            for difficulty in Difficulty:
+                for volume in range(0, 101, 10):
+                    panel = settings_panel(Settings(difficulty, True, volume), selected)
+                    ui.draw_panel(canvas, fonts, panel, board)
+    assert 0 < len(fonts._panels) <= ui.PANEL_CACHE_SIZE

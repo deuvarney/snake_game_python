@@ -24,6 +24,7 @@ from snake.motion import (
     trim_path,
 )
 from snake.particles import Particles
+from snake.shape import WIDE, Shape
 from snake.sprites import (
     make_apple,
     make_blob_shadow,
@@ -52,8 +53,13 @@ def _uniform_steps(centres_x, centres_y):
 
 class Renderer:
     def __init__(
-        self, screen: pygame.Surface, rects: list[list[Rect]], rng: random.Random | None = None
+        self,
+        screen: pygame.Surface,
+        rects: list[list[Rect]],
+        rng: random.Random | None = None,
+        shape: Shape = WIDE,
     ):
+        self.shape = shape
         self.target = screen  # the window
         self.screen = pygame.Surface(
             screen.get_size()
@@ -78,7 +84,7 @@ class Renderer:
         self._shade: pygame.Surface | None = None  # the pause dimming, made once
         self._layer: pygame.Surface | None = None  # the snake's drawing layer, reused each frame
 
-        self.board = make_board(rects)
+        self.board = make_board(rects, shape)
         self.apple = make_apple(c.FOOD_RADIUS)
         self.apple_shadow = make_blob_shadow(c.FOOD_RADIUS)
         self.pad_side = "right"  # where the on-screen arrows are, and how big; the app sets these
@@ -86,7 +92,7 @@ class Renderer:
         self._dpad_sprites: dict[int, dict] = {}  # made once for each size that is used
         self._joystick_sprites: dict[int, tuple] = {}  # the same for the joystick
         self.fonts = Fonts()
-        self.board_rect = pygame.Rect(*c.BOARD_ORIGIN, c.BOARD_WIDTH, c.BOARD_HEIGHT)
+        self.board_rect = pygame.Rect(*shape.board_origin, shape.board_width, shape.board_height)
 
     # --- coordinates ---------------------------------------------------------------
 
@@ -237,22 +243,24 @@ class Renderer:
             c.SCORE_SIZE,
             f"Score  {game.score}",
             c.TEXT,
-            (c.SCREEN_WIDTH // 2, middle),
+            (self.shape.screen_size[0] // 2, middle),
         )
         if view.difficulty:
             surface = self.fonts.text("body", c.BODY_SIZE, view.difficulty, c.MUTED)
-            self.screen.blit(surface, surface.get_rect(midleft=(c.MARGIN + 4, middle)))
-        right = c.MENU_BUTTON[0] - 14  # the muted note sits to the left of the button
+            self.screen.blit(
+                surface, surface.get_rect(midleft=(self.shape.side_margin + 4, middle))
+            )
+        right = self.shape.menu_button[0] - 14  # the muted note sits to the left of the button
         if view.muted:
             surface = self.fonts.text("body", c.BODY_SIZE, "Sound off", c.MUTED)
             self.screen.blit(surface, surface.get_rect(midright=(right, middle)))
         if view.button:
-            draw_menu_button(self.screen, view.button, view.button_hot)
+            draw_menu_button(self.screen, view.button, view.button_hot, self.shape.menu_button)
 
     @property
     def dpad_rects(self) -> dict:
         """Where each arrow is on the window now (see touch.dpad_buttons)."""
-        return dpad_buttons(c.SCREEN_SIZE, self.pad_side, c.DPAD_SIZES[self.pad_size])
+        return dpad_buttons(self.shape.screen_size, self.pad_side, c.DPAD_SIZES[self.pad_size])
 
     def _draw_dpad(self, view: View) -> None:
         """The on-screen arrows, over the board, when steering by buttons."""
@@ -274,7 +282,7 @@ class Renderer:
         if size not in self._joystick_sprites:
             self._joystick_sprites[size] = make_joystick(size)
         base, rest, held = self._joystick_sprites[size]
-        cx, cy = joystick_centre(c.SCREEN_SIZE, self.pad_side, size)
+        cx, cy = joystick_centre(self.shape.screen_size, self.pad_side, size)
         self.screen.blit(base, base.get_rect(center=(round(cx), round(cy))))
         dx, dy = view.stick if view.stick is not None else (0, 0)
         knob = rest if view.stick is None else held
@@ -284,7 +292,9 @@ class Renderer:
         """The frame-rate readout, small, in the frame below the board."""
         if view.stats:
             surface = self.fonts.text("body", c.STATS_SIZE, view.stats, c.TEXT)
-            self.screen.blit(surface, surface.get_rect(midleft=(c.MARGIN + 4, c.STATS_Y)))
+            self.screen.blit(
+                surface, surface.get_rect(midleft=(self.shape.side_margin + 4, self.shape.stats_y))
+            )
 
     def _blit_sprite(
         self, sprite: pygame.Surface, centre: tuple[float, float], scale: float

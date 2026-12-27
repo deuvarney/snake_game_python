@@ -312,6 +312,10 @@ function show_infobox() {
             --p: 0;             /* real download progress, 0 to 1, set by the script below */
         }
         html, body { height: 100%; }
+        /* Pin the page to the screen. Without this a canvas wider than the screen (the wide board,
+           left over from holding the phone sideways) made a phone's page wider than the screen, and
+           turning it upright again did not undo that: the page then fitted the board to the wider page. */
+        html { position: fixed; inset: 0; width: 100%; overflow: hidden; }
         body {
             overflow: hidden;
             background: var(--deep) !important;
