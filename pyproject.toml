@@ -38,4 +38,4 @@ ignore = ["E501"]  # the formatter handles wrapping
 python-version = "3.12"  # what the browser build runs, so newer syntax is an error
 
 [tool.ty.src]
-include = ["src", "tools"]  # the tests treat the optional Panel as always there; not checked yet
+include = ["src", "tools", "tests"]

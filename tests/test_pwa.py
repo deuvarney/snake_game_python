@@ -13,9 +13,17 @@ ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
 
 
+def found(pattern, text, flags=0):
+    """re.search that says what it was looking for when there is no match."""
+    match = re.search(pattern, text, flags)
+    assert match is not None, f"not found: {pattern}"
+    return match
+
+
 @pytest.fixture(scope="module")
 def build_web():
     spec = importlib.util.spec_from_file_location("build_web", ROOT / "tools" / "build_web.py")
+    assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -66,7 +74,7 @@ def test_the_share_preview_points_at_a_picture_the_build_publishes(build_web):
     page = (WEB / "page.tmpl").read_text(encoding="utf-8")
 
     def meta(name):
-        return re.search(rf'<meta (?:property|name)="{name}" content="([^"]+)"', page).group(1)
+        return found(rf'<meta (?:property|name)="{name}" content="([^"]+)"', page).group(1)
 
     site = meta("og:url")
     assert site.startswith("https://") and site.endswith("/")
@@ -85,7 +93,7 @@ def test_the_page_is_pinned_to_the_screen_so_turning_a_phone_back_upright_refits
     """Measured in a phone-sized browser: a canvas wider than the screen stretched the page, and
     the page then stayed that wide after the phone was turned back. See web/page.tmpl."""
     page = (WEB / "page.tmpl").read_text(encoding="utf-8")
-    rule = re.search(r"\n\s*html \{([^}]*)\}", page).group(1)
+    rule = found(r"\n\s*html \{([^}]*)\}", page).group(1)
     assert "position: fixed" in rule and "overflow: hidden" in rule
 
 
@@ -114,7 +122,7 @@ def test_the_worker_has_one_build_id_to_replace_and_a_build_stamps_it(build_web,
 def test_everything_the_worker_keeps_at_install_is_something_the_build_makes(build_web):
     """`addAll` fails the whole install if one file is missing, and then nothing is installed."""
     worker = (WEB / "sw.js").read_text(encoding="utf-8")
-    shell = re.search(r"const SHELL = \[(.*?)\];", worker, re.S).group(1)
+    shell = found(r"const SHELL = \[(.*?)\];", worker, re.S).group(1)
     names = re.findall(r'"([^"]+)"', shell)
     made = {"./", "index.html", "favicon.png", "src.tar.gz"}  # pygbag's own
     made |= set(build_web.APP_FILES) | set(build_web.PAGE_FILES)
@@ -127,8 +135,8 @@ def test_the_page_behind_the_board_is_the_colour_of_its_frame():
     from snake import constants as c
 
     page = (WEB / "page.tmpl").read_text(encoding="utf-8")
-    frame = re.search(r"--frame:\s*#([0-9a-f]{6})", page).group(1)
+    frame = found(r"--frame:\s*#([0-9a-f]{6})", page).group(1)
     assert tuple(int(frame[i : i + 2], 16) for i in (0, 2, 4)) == c.FRAME
     assert re.search(r"body \{[^}]*background: var\(--frame\)", page, re.S)
-    theme = re.search(r'name="theme-color" content="#([0-9a-f]{6})"', page).group(1)
+    theme = found(r'name="theme-color" content="#([0-9a-f]{6})"', page).group(1)
     assert theme == frame

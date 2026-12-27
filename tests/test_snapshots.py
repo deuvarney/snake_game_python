@@ -184,16 +184,18 @@ def test_a_meal_swelling_the_body(check):
 def test_a_long_snake_with_a_tapered_tail(check):
     renderer, game = scene()
     game.start()
-    snake, direction = dev.long_snake(game.grid, 40)
-    game.start(snake, direction, (11, 8))
+    made = dev.long_snake(game.grid, 40)
+    assert made is not None
+    game.start(*made, (11, 8))
     frames(renderer, game, 2, View(difficulty="Regular", button="menu"), progress=0.5)
     check("long_snake", renderer.screen)
 
 
 def test_the_debug_overlay(check):
     renderer, game = scene()
-    snake, direction = dev.long_snake(game.grid, 20)
-    game.start(snake, direction, (11, 8))
+    made = dev.long_snake(game.grid, 20)
+    assert made is not None
+    game.start(*made, (11, 8))
     view = View(
         difficulty="Regular", button="menu", debug=("move 250 ms", "playing, progress 0.50")
     )

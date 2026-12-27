@@ -59,7 +59,7 @@ BLOCK_AUTOPLAY = """
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
-    def log_message(self, *args):
+    def log_message(self, format, *args):  # noqa: A002  (the name the base class uses)
         pass
 
 
@@ -90,6 +90,13 @@ def teal_share(image):
 def _is_teal(colour):
     red, green, blue = colour[:3]
     return green > 150 and blue > 130 and red < 110
+
+
+def arrow(layout, row, side):
+    """The centre of one of a choice row's two arrows (0 left, 1 right)."""
+    arrows = layout.arrows[row]
+    assert arrows is not None, "that row has no arrows"
+    return arrows[side].center
 
 
 def click(page, point):
@@ -153,7 +160,7 @@ def test_the_web_build_loads_starts_and_plays(site, tmp_path):
             seconds=15,
         )
         settings = panel_layout(fonts, settings_panel(Settings()), board)
-        click(page, settings.arrows[0][1].center)  # the right arrow of "Difficulty": Hard
+        click(page, arrow(settings, 0, 1))  # the right arrow of "Difficulty": Hard
         wait_for(
             page,
             lambda: page.evaluate("localStorage.getItem('fake-snake-settings')"),
@@ -230,7 +237,7 @@ def test_a_touch_screen_can_tap_through_the_menus_and_change_the_touch_setting(s
         tap(more.rows[MORE_ROWS.index(OPEN_TOUCH)].center)  # and "Touch controls" another
         page.wait_for_timeout(700)
         controls = panel_layout(fonts, touch_panel(Settings()), board)
-        tap(controls.arrows[0][1].center)  # its first row, Controls: right arrow, Auto -> Swipe
+        tap(arrow(controls, 0, 1))  # its first row, Controls: right arrow, Auto -> Swipe
         wait_for(
             page,
             lambda: page.evaluate("localStorage.getItem('fake-snake-settings')"),

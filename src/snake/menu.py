@@ -5,6 +5,7 @@ rows (buttons or choices), which row is selected, and the keys to show at the bo
 """
 
 from dataclasses import dataclass
+from typing import Literal, overload
 
 from snake import graphics as gfx
 from snake import scores as board
@@ -95,6 +96,36 @@ def _result(score: int, best: int | None) -> str:
     if score >= best:
         return f"Final score: {score}. New best!"
     return f"Final score: {score}. Best: {best}"
+
+
+@overload
+def game_panel(
+    status: Literal[Status.PLAYING],
+    selected: int = 0,
+    score: int = 0,
+    touch_mode: str = "off",
+    best: int | None = None,
+) -> None: ...
+
+
+@overload
+def game_panel(
+    status: Literal[Status.READY, Status.PAUSED, Status.LOST, Status.WON],
+    selected: int = 0,
+    score: int = 0,
+    touch_mode: str = "off",
+    best: int | None = None,
+) -> Panel: ...
+
+
+@overload
+def game_panel(
+    status: Status,
+    selected: int = 0,
+    score: int = 0,
+    touch_mode: str = "off",
+    best: int | None = None,
+) -> Panel | None: ...
 
 
 def game_panel(

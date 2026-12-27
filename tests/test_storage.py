@@ -62,7 +62,7 @@ def browser(monkeypatch):
 
     def install(storage):
         fake = types.ModuleType("platform")
-        fake.window = types.SimpleNamespace(localStorage=storage)
+        fake.window = types.SimpleNamespace(localStorage=storage)  # ty: ignore[missing-attribute]
         monkeypatch.setitem(sys.modules, "platform", fake)
 
     return install

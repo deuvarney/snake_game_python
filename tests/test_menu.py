@@ -111,19 +111,20 @@ def test_arrows_are_offered_only_where_there_is_somewhere_to_go():
 
 
 def test_the_note_says_how_fast_the_difficulty_is():
-    assert "Regular: 4.0 moves a second." in settings_panel(Settings()).note
-    assert "Expert: 8.0 moves a second." in settings_panel(Settings(Difficulty.EXPERT)).note
+    assert "Regular: 4.0 moves a second." in (settings_panel(Settings()).note or "")
+    expert = settings_panel(Settings(Difficulty.EXPERT)).note or ""
+    assert "Expert: 8.0 moves a second." in expert
 
 
 def test_the_note_warns_that_a_new_speed_waits_for_the_next_game_when_one_is_paused():
-    assert "next game" not in settings_panel(Settings()).note
-    assert "next game" in settings_panel(Settings(), in_game=True).note
+    assert "next game" not in (settings_panel(Settings()).note or "")
+    assert "next game" in (settings_panel(Settings(), in_game=True).note or "")
 
 
 def test_the_game_over_and_won_panels_show_the_final_score():
     lost, won = game_panel(Status.LOST, score=7), game_panel(Status.WON, score=107)
-    assert lost.heading == "Game over" and "7" in lost.note
-    assert won.heading == "You won!" and "107" in won.note
+    assert lost.heading == "Game over" and "7" in (lost.note or "")
+    assert won.heading == "You won!" and "107" in (won.note or "")
 
 
 def test_the_title_and_pause_panels_have_no_score_note():
@@ -284,7 +285,7 @@ def test_the_initials_page_has_three_letters_a_save_and_a_skip():
     assert [r.value for r in panel.rows[:3]] == ["Q", "R", "S"]
     assert all(r.can_decrease and r.can_increase for r in panel.rows[:3])  # they go round
     assert panel.rows[3].id == SAVE_SCORE and panel.rows[-1].label == "Skip"
-    assert "12" in panel.note and panel.selected == 3 and panel.anchor == "centre"
+    assert "12" in (panel.note or "") and panel.selected == 3 and panel.anchor == "centre"
 
 
 def test_the_game_over_note_says_how_the_score_compares_with_the_best():
@@ -292,4 +293,4 @@ def test_the_game_over_note_says_how_the_score_compares_with_the_best():
     assert game_panel(Status.LOST, score=7, best=0).note == "Final score: 7"
     assert game_panel(Status.LOST, score=7, best=7).note == "Final score: 7. New best!"
     assert game_panel(Status.LOST, score=7, best=12).note == "Final score: 7. Best: 12"
-    assert "New best!" in game_panel(Status.WON, score=107, best=107).note
+    assert "New best!" in (game_panel(Status.WON, score=107, best=107).note or "")
