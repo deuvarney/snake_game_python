@@ -855,10 +855,6 @@ def test_the_debug_text_is_drawn_inside_the_board(renderer, game):
 # --- experiments: fast scaling and the tilted camera --------------------------------------------
 
 
-def frame_bytes(renderer):
-    return pygame.image.tobytes(renderer.screen, "RGB")
-
-
 @pytest.mark.parametrize("length", [1, 6, 30])
 @pytest.mark.parametrize("graphics", ["high", "medium", "low"])
 def test_scaling_the_snake_in_tiles_draws_exactly_what_scaling_it_whole_does(
