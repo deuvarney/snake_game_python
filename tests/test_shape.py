@@ -17,6 +17,13 @@ from snake.shape import SHAPES, TALL, WIDE, choose, pick, tall_for, window_size
 from snake.storage import MemoryStore
 
 
+def screen_size():
+    """The size of the window the app opened."""
+    surface = pygame.display.get_surface()
+    assert surface is not None
+    return surface.get_size()
+
+
 def test_the_wide_shape_is_what_the_constants_describe():
     assert (WIDE.columns, WIDE.rows) == (c.COLUMNS, c.ROWS)
     assert (WIDE.board_width, WIDE.board_height) == (c.BOARD_WIDTH, c.BOARD_HEIGHT)
@@ -173,13 +180,13 @@ def test_a_page_that_cannot_refit_is_no_problem():
 def test_the_desktop_window_is_always_the_wide_board():
     app = App(sound=False)
     assert app.shape is WIDE
-    assert pygame.display.get_surface().get_size() == c.SCREEN_SIZE
+    assert screen_size() == c.SCREEN_SIZE
 
 
 def test_a_phone_held_upright_gets_the_tall_board_from_the_start():
     app = App(sound=False, window=Page(*PHONE))
     assert app.shape == tall_for(*PHONE)
-    assert pygame.display.get_surface().get_size() == app.shape.screen_size
+    assert screen_size() == app.shape.screen_size
     assert (app.game.grid.columns, app.game.grid.rows) == (app.shape.columns, app.shape.rows)
     assert app.game.snake == [app.shape.start]
     assert app.renderer.shape == app.shape
@@ -191,7 +198,7 @@ def test_turning_the_phone_on_the_title_changes_the_board():
     page.innerWidth, page.innerHeight = SIDEWAYS
     app.update(c.SHAPE_CHECK_MS)
     assert app.shape is WIDE
-    assert pygame.display.get_surface().get_size() == WIDE.screen_size
+    assert screen_size() == WIDE.screen_size
     assert (app.game.grid.columns, app.game.grid.rows) == (WIDE.columns, WIDE.rows)
     assert page.refits == 2  # at the start, and again for the new size
     page.innerWidth, page.innerHeight = PHONE
@@ -216,7 +223,7 @@ def test_the_shape_never_changes_during_a_game():
     app.update(c.SHAPE_CHECK_MS * 3)
     assert app.shape.name == "tall"
     assert app.game is game  # the same game, not a new one
-    assert pygame.display.get_surface().get_size() == app.shape.screen_size
+    assert screen_size() == app.shape.screen_size
 
 
 def test_pausing_then_turning_the_phone_leaves_the_paused_game_alone():
@@ -281,7 +288,7 @@ def test_tall_can_be_chosen_on_the_desktop_where_auto_is_always_wide():
     assert forced("auto").shape is WIDE
     app = forced("tall")
     assert app.shape.name == "tall"
-    assert pygame.display.get_surface().get_size() == TALL.screen_size
+    assert screen_size() == TALL.screen_size
 
 
 def test_a_forced_shape_does_not_follow_the_phone_being_turned():

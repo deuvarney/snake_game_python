@@ -11,7 +11,7 @@ uv run pytest                  # tests, headless (dummy SDL drivers)
 uv run pytest tests/test_snapshots.py --update-snapshots   # redraw the stored pictures, after a change you meant
 uv run ruff check .            # lint
 uv run ruff format .           # format
-uv run ty check                # types: src/ and tools/, as Python 3.12 (what the browser runs)
+uv run ty check                # types: src/, tools/ and tests/, as Python 3.12 (what the browser runs)
 uv add <package>               # add a dependency; commit uv.lock
 uv run --group web python tools/build_web.py   # web build into src/build/web
 uv run --group web pytest -m web               # builds it and plays it in a headless browser (needs network + `playwright install chromium`)
@@ -64,6 +64,8 @@ docs/ROADMAP.md        what is built and what is planned
 - A test checks that `snake.game`, `snake.layout`, `snake.motion`, `snake.face`, `snake.particles`, `snake.synth`, `snake.settings`, `snake.graphics`, `snake.palette`, `snake.dev`, `snake.scores`, `snake.stats`, `snake.shape`, `snake.touch`, `snake.menu` and `snake.storage` import without pygame. Keep it that way.
 
 ## Conventions
+
+- **The tests are type-checked too.** A function that may give nothing says so in its type, and the test says what it expects: `assert made is not None` before unpacking, `(panel.note or "")` before `in`. `menu.game_panel` has overloads (none for `Status.PLAYING`, a `Panel` for every other status) so that a test of the title does not have to check it. A `# ty: ignore[rule]` needs a reason: the ones in `test_audio.py` and `test_storage.py` are for stand-ins (a fake sound, a fake `platform` module) that really are not the real thing.
 
 - Rules go in `game.py` with a test; no drawing or timing there. Randomness comes from the injected `random.Random`.
 - Tuning values go in `constants.py`, not inline.

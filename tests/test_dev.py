@@ -84,7 +84,9 @@ def test_a_length_of_one_is_the_ordinary_start():
 
 @pytest.mark.parametrize("length", [2, 3, 12, 13, 30, 60, 107])
 def test_a_long_snake_is_joined_on_the_board_and_faces_a_free_cell(length):
-    snake, direction = long_snake(GRID, length)
+    made = long_snake(GRID, length)
+    assert made is not None
+    snake, direction = made
     assert len(snake) == length == len(set(snake))
     assert all(GRID.contains(p) for p in snake)
     assert all(
@@ -98,5 +100,7 @@ def test_a_long_snake_is_joined_on_the_board_and_faces_a_free_cell(length):
 
 
 def test_a_snake_cannot_fill_the_whole_board():
-    snake, _ = long_snake(GRID, 5000)
+    made = long_snake(GRID, 5000)
+    assert made is not None
+    snake, _ = made
     assert len(snake) == GRID.columns * GRID.rows - 1

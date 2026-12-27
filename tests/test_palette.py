@@ -41,5 +41,6 @@ def test_the_colour_blind_palette_is_blue_against_orange_not_green_against_red()
 
 
 def test_the_colour_blind_apple_has_a_bright_ring_with_a_dark_edge():
+    assert COLOUR_BLIND.ring is not None
     edge, bright = COLOUR_BLIND.ring
     assert sum(bright) > sum(edge) + 400 and sum(edge) < 150

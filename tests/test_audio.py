@@ -72,7 +72,7 @@ def test_muted_settings_stop_the_sounds_playing():
             pass
 
     audio = Audio(enabled=False)
-    audio.sounds = {"eat": FakeSound()}
+    audio.sounds = {"eat": FakeSound()}  # ty: ignore[invalid-assignment]
     audio._volumes = {"eat": 1.0}
     audio.play("eat")
     assert plays == [1]
@@ -136,7 +136,7 @@ def test_the_turn_click_can_be_turned_off_and_nothing_else_is_affected():
             pass
 
     audio = Audio()
-    audio.sounds = {"turn": FakeSound(), "eat": FakeSound()}
+    audio.sounds = {"turn": FakeSound(), "eat": FakeSound()}  # ty: ignore[invalid-assignment]
     audio._volumes = {"turn": 0.1, "eat": 0.1}
     audio.play("turn")
     assert len(plays) == 1
