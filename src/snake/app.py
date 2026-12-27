@@ -11,8 +11,8 @@ import pygame
 
 from snake import constants as c
 from snake import dev as developer
+from snake import fullscreen, menu, touch
 from snake import graphics as gfx
-from snake import menu, touch
 from snake.audio import Audio
 from snake.dev import DevOptions
 from snake.game import Direction, Game, Grid, Status
@@ -269,7 +269,9 @@ class App:
                 return menu.scores_panel(difficulty, speed_up, table, self.selected)
             if self.page is Page.INITIALS:
                 return menu.initials_panel("".join(self._letters), self._pending, self.selected)
-            return menu.page_panel(self.page.value, self.settings, self.selected, in_game)
+            return menu.page_panel(
+                self.page.value, self.settings, self.selected, in_game, self._fullscreen_state()
+            )
         over = self.game.status in (Status.LOST, Status.WON)
         best = self.scores.best(self._game_key) if over else None
         return menu.game_panel(
@@ -380,6 +382,8 @@ class App:
         key = event.key
         if key == pygame.K_m:
             self._change_setting("sound", 0, wrap=True)
+        elif key == pygame.K_f:
+            self._toggle_fullscreen()
         elif key == pygame.K_F3:
             self._change_setting("fps", 0, wrap=True)
         elif key == pygame.K_F4 and self.dev.enabled:  # the overlay, in developer mode only
@@ -674,9 +678,21 @@ class App:
         self.page = Page.GAME
         self.selected = self._game_selected
 
+    def _fullscreen_state(self) -> bool | None:
+        """Whether the page is fullscreen, or None when it cannot be (no page, or no support)."""
+        if self._window is None or not fullscreen.available(self._window):
+            return None
+        return fullscreen.active(self._window)
+
+    def _toggle_fullscreen(self) -> None:
+        if self._window is not None:
+            fullscreen.toggle(self._window)
+
     def _change_page_row(self, name: str, step: int, wrap: bool) -> bool:
-        """The rows of the scores and initials pages, which are not settings. True if it was one."""
-        if name.startswith("letter_"):
+        """The rows that are not settings (the scores, the initials, fullscreen). True if it was one."""
+        if name == "fullscreen":
+            self._toggle_fullscreen()
+        elif name.startswith("letter_"):
             slot = int(name.removeprefix("letter_"))
             at = LETTERS.index(self._letters[slot])
             self._letters[slot] = LETTERS[(at + step) % len(LETTERS)]

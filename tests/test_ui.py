@@ -392,6 +392,8 @@ def test_every_value_fits_between_its_arrows_and_clear_of_its_label(fonts):
         for row_id in ids:
             if row_id == menu.BACK or row_id in menu.OPENS or page in ("scores", "initials"):
                 continue  # (those two pages are not settings: tests/test_menu.py has their rows)
+            if row_id in menu.NOT_SETTINGS:
+                continue  # (the page's own: see the test below)
             settings = Settings()
             for _ in range(12):  # goes round every choice (volume has 11)
                 settings.adjust(row_id, +1, wrap=True)
@@ -403,6 +405,16 @@ def test_every_value_fits_between_its_arrows_and_clear_of_its_label(fonts):
                 assert 20 + label.get_width() <= left_arrow - 6, (page, row_id, row.label)
                 checked += 1
     assert checked > 100
+
+
+def test_the_fullscreen_values_fit_between_the_arrows(fonts):
+    from snake import menu
+
+    space = 2 * c.VALUE_SPREAD - 26
+    for state in (None, False, True):
+        row = menu.more_panel(Settings(), fullscreen=state).rows[menu.MORE_ROWS.index("fullscreen")]
+        assert row.value is not None
+        assert fonts.text("display", c.ROW_SIZE, row.value, c.TEXT, c.OUTLINE).get_width() <= space
 
 
 def test_a_kept_panel_draws_exactly_what_a_fresh_one_does(fonts, board):

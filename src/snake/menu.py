@@ -210,7 +210,7 @@ LETTER_ROWS = tuple(f"letter_{i}" for i in range(board.INITIALS_LENGTH))
 SAVE_SCORE = "save_score"
 SCORES_ROWS = ("scores_difficulty", "scores_speed_up", *RANK_ROWS, BACK)
 INITIALS_ROWS = (*LETTER_ROWS, SAVE_SCORE, BACK)
-MORE_ROWS = (OPEN_TOUCH, "turn_sound", "reduced_motion", "colour_blind", BACK)
+MORE_ROWS = (OPEN_TOUCH, "turn_sound", "reduced_motion", "colour_blind", "fullscreen", BACK)
 TOUCH_ROWS = ("touch", "pad_side", "pad_size", "swipe_feel", BACK)
 GRAPHICS_ROWS = (
     *(GRAPHICS_PREFIX + option for option in gfx.LOOKS_OPTIONS),
@@ -224,6 +224,7 @@ PERFORMANCE_ROWS = (
     "fps",
     BACK,
 )
+NOT_SETTINGS = ("fullscreen",)  # rows that change something other than the settings
 PAGE_ROWS = {
     SETTINGS: SETTINGS_ROWS,
     MORE: MORE_ROWS,
@@ -316,13 +317,17 @@ def settings_panel(settings: Settings, selected: int = 0, in_game: bool = False)
 MORE_NOTE = "Reduced motion: no shake, flash or flying bits."
 
 
-def more_panel(settings: Settings, selected: int = 0) -> Panel:
-    """Options that do not fit on the settings page."""
+def more_panel(settings: Settings, selected: int = 0, fullscreen: bool | None = None) -> Panel:
+    """Options that do not fit on the settings page. `fullscreen` is whether the page is
+    fullscreen now, or None where it cannot be (the desktop, an iPhone)."""
     rows = [
         Row(OPEN_TOUCH, "Touch controls"),
         _switch("turn_sound", "Turn click", settings.turn_sound),
         _switch("reduced_motion", "Reduced motion", settings.reduced_motion),
         _switch("colour_blind", "Colour-blind", settings.colour_blind),
+        Row("fullscreen", "Fullscreen", "Not here")
+        if fullscreen is None
+        else _switch("fullscreen", "Fullscreen", fullscreen),
         Row(BACK, "Back"),
     ]
     return _page("More options", rows, selected, MORE_NOTE)
@@ -426,10 +431,16 @@ def performance_panel(settings: Settings, selected: int = 0) -> Panel:
     return _page("Performance", rows, selected, PERFORMANCE_NOTE)
 
 
-def page_panel(page: str, settings: Settings, selected: int = 0, in_game: bool = False) -> Panel:
+def page_panel(
+    page: str,
+    settings: Settings,
+    selected: int = 0,
+    in_game: bool = False,
+    fullscreen: bool | None = None,
+) -> Panel:
     """The panel for a settings page, by name."""
     if page == MORE:
-        return more_panel(settings, selected)
+        return more_panel(settings, selected, fullscreen)
     if page == TOUCH:
         return touch_panel(settings, selected)
     if page == GRAPHICS:
