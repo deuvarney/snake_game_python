@@ -20,7 +20,14 @@ from snake.layout import cell_rects
 from snake.menu import Panel, View
 from snake.render import Renderer
 from snake.scores import LETTERS, Scores, board_key, load_scores, save_scores
-from snake.settings import Difficulty, Settings, load_settings, save_settings, speed_up_interval
+from snake.settings import (
+    Difficulty,
+    Settings,
+    load_settings,
+    save_settings,
+    speed_up_interval,
+    variant_in_use,
+)
 from snake.shape import SHAPES, WIDE, Shape, pick, window_size
 from snake.stats import FrameStats
 from snake.storage import BrowserStore, FileStore, in_browser
@@ -59,6 +66,7 @@ class Page(Enum):
     GRAPHICS = "graphics"
     PERFORMANCE = "performance"
     KEYS = "keys"  # from more: a key of your own for each direction
+    VARIANTS = "variants"  # from extras: walls, obstacles, bonus food
     EXTRAS = "extras"  # from more: what is not a setting (clearing the scores)
 
 
@@ -583,7 +591,11 @@ class App:
             self._base_interval_ms = self.interval_ms = self.settings.difficulty.interval_ms
             self._speed_up = self.settings.speed_up
             self._board = (self.settings.difficulty, self.settings.speed_up)
-            self._scored = False
+            game.wrap = self.settings.walls == "wrap"
+            game.obstacle_level = self.settings.obstacles
+            game.bonus_on = self.settings.bonus_food
+            # a different game cannot be compared with the ordinary one's scores
+            self._scored = variant_in_use(self.settings)
             self._start_game()
             self.elapsed_ms = 0
         elif row_id == menu.RESUME:

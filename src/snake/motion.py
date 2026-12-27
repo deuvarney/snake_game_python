@@ -213,3 +213,66 @@ def trim_path(points: Sequence[Point], keep: float) -> list[Point]:
         out.append(b)
         walked += length
     return out
+
+
+# --- a board whose walls are doors ------------------------------------------------------------
+#
+# With wrap-around walls the snake's cells jump from one edge to the other. To slide and smooth it
+# like any snake it is first laid out in one unbroken run (a cell that wrapped is put where it
+# would be, off the board, if the board went on), moved and smoothed there, and only the finished
+# points are folded back onto the board for drawing.
+
+
+def near(value: float, reference: float, size: int) -> float:
+    """value moved by whole boards (size) to be as close to reference as it can be."""
+    return value - size * round((value - reference) / size)
+
+
+def unwrap(cells: Sequence[Position], columns: int, rows: int) -> list[Position]:
+    """A snake's cells as one unbroken run, starting where its head is: each cell is put next to
+    the one before, off the board if it has to be."""
+    run: list[Position] = []
+    for x, y in cells:
+        if run:
+            x, y = int(near(x, run[-1][0], columns)), int(near(y, run[-1][1], rows))
+        run.append((x, y))
+    return run
+
+
+def unwrap_move(
+    previous: Sequence[Position], current: Sequence[Position], columns: int, rows: int
+) -> tuple[list[Position], list[Position]]:
+    """The snake before and after a move in the same unbroken frame. Only the new head matters
+    of the snake after (snake_path takes just that), and it is put next to the old head."""
+    before = unwrap(previous, columns, rows)
+    head = (
+        int(near(current[0][0], before[0][0], columns)),
+        int(near(current[0][1], before[0][1], rows)),
+    )
+    return before, [head, *current[1:]]
+
+
+def wrap_point(point: Point, columns: int, rows: int) -> Point:
+    """A point folded back onto the board."""
+    return (point[0] % columns, point[1] % rows)
+
+
+def seam_copies(point: Point, columns: int, rows: int, margin: float) -> list[Point]:
+    """Where else a disc at this (already folded) point shows, because it is within `margin` of
+    an edge and the part over the edge comes in from the other side."""
+    xs = [0]
+    if point[0] < margin:
+        xs.append(columns)
+    elif point[0] > columns - margin:
+        xs.append(-columns)
+    ys = [0]
+    if point[1] < margin:
+        ys.append(rows)
+    elif point[1] > rows - margin:
+        ys.append(-rows)
+    return [(point[0] + dx, point[1] + dy) for dx in xs for dy in ys if dx or dy]
+
+
+def shortest(delta: float, size: int) -> float:
+    """The shorter way round a board from one point to another, along one axis."""
+    return near(delta, 0.0, size)

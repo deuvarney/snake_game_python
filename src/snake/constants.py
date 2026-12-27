@@ -253,3 +253,22 @@ JOYSTICK_DEADZONE = 0.28  # pulled less than this, it points nowhere
 JOYSTICK_REACH = 1.2  # a press this near the base (generous, for a thumb) picks up the stick
 JOYSTICK_KNOB_ALPHA = 170
 DPAD_ARROW: Colour = (246, 252, 250)
+
+WRAP_MARGIN = 0.7  # cells: how near an edge a disc is drawn again on the far side (wrap-around)
+
+# Variants: the obstacle blocks, and the ring that runs down on a bonus
+ROCK_BASE: Colour = (96, 104, 122)
+ROCK_DARK: Colour = (52, 58, 74)
+ROCK_LIGHT: Colour = (150, 160, 180)
+ROCK_TOP: Colour = (186, 196, 212)
+BONUS_RING: Colour = (255, 214, 64)
+BONUS_RING_EDGE: Colour = (60, 40, 0)
+BONUS_RING_WIDTH = 4
+BONUS_LAYERS = [
+    (1.00, 0.00, (120, 80, 0)),
+    (0.94, 0.15, (190, 130, 10)),
+    (0.80, 0.40, (236, 176, 24)),
+    (0.60, 0.65, (255, 212, 70)),
+    (0.30, 0.90, (255, 236, 150)),
+    (0.12, 1.00, (255, 252, 225)),
+]

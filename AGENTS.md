@@ -26,7 +26,7 @@ src/main.py            entry point for the desktop and for pygbag; in the browse
 src/snake/game.py      rules: Grid, Game, Direction, Status. Must not import pygame.
 src/snake/layout.py    pixel rect of each cell (plain tuples). Must not import pygame.
 src/snake/shape.py     the board's two shapes (wide, tall), the window geometry each gives, and which suits the page. No pygame.
-src/snake/motion.py    smooth movement between cells: path, corner rounding, resampling, heading, the swelling of a meal. No pygame.
+src/snake/motion.py    smooth movement between cells: path, corner rounding, resampling, heading, the swelling of a meal, and the wrap-around helpers. No pygame.
 src/snake/face.py      the face's timing and state: look, blink, mouth, tongue. No pygame.
 src/snake/particles.py flying specks for effects (position, velocity, life). No pygame.
 src/snake/synth.py     the sound effects, made from maths (no audio files). No pygame.
@@ -101,6 +101,14 @@ docs/ROADMAP.md        what is built and what is planned
 - `tests/test_snapshots.py` draws a dozen screens offscreen (the title wide and tall, settings, the paused count, a corner, a meal, a long snake, the debug overlay, the colour-blind colours, dying, game over, won) from seeded scenes and compares them with `tests/snapshots/*.png`. A change to how anything looks makes one fail, and the same change shows up in the pull request as a changed picture.
 - They are compared with a tolerance (`CHANNEL_TOLERANCE` of 255 per colour, `BAD_PIXEL_SHARE` of the picture), because smoothing and text can differ by a shade between machines (these were made on an Apple-silicon Mac, CI is Linux). A failure writes what it drew and a white-on-black picture of where it differs to a temporary folder named in the message.
 - **After a change you meant, run `--update-snapshots`, then look at the pictures** (not only the test result) before committing them. A scene is a `scene()` (a renderer and a game with fixed random sources) and `frames()` at fixed times; keep new ones deterministic, and keep panels off the part of the board you want to see. One test checks a scene draws the same twice.
+
+## Variants
+
+- **Off by default, each a setting** (More options > Extras > Variants, `menu.VARIANTS`): `Settings.walls` (`solid` or `wrap`), `Settings.obstacles` (`off`, `few`, `many`) and `Settings.bonus_food`. They are read **when Play is chosen** (`App._choose` copies them to `Game.wrap`, `obstacle_level`, `bonus_on`), so changing one in the pause menu waits for the next game. **A game with any variant on is not scored** (`settings.variant_in_use` makes `App._scored` true from the start): its scores could not be compared with the ordinary game's.
+- Rules are in `game.py` with tests (`tests/test_variants.py`). *Wrap*: the target cell is taken modulo the board, so the head comes out of the opposite wall; the snake can still hit itself. *Obstacles* (`OBSTACLE_SHARE` of the cells, 5 % or 10 %) are made by `Game.start` (not `reset`, so the title has none): never on the snake, the food or the start's neighbourhood (`CLEAR_*`), and each is only kept if the free cells stay **connected** (`_connected`, which follows wrap), so food can never land where the snake cannot go. The win is the open cells (`open_cells`: the board less the obstacles). *Bonus*: after every `BONUS_EVERY` foods a bonus appears on a free cell for `BONUS_MOVES` moves and is worth `BONUS_POINTS`; eating it grows the snake like any meal but leaves the ordinary food where it was (`Game.bonus_eaten`).
+- **Drawing a wrapped snake** (`Renderer._draw_snake`, `motion.unwrap_move`, `wrap_point`, `seam_copies`): the cells are laid out as one unbroken run (a cell that wrapped is put off the board where it would be), moved, smoothed, resampled and measured there, and only then each point is folded back onto the board. A disc within `WRAP_MARGIN` of an edge is drawn again on the far side (`_fold`, copies kept in path order), and the snake's blit is clipped to the board so what crosses an edge does not show on the frame. The head is drawn once per copy. The face looks the shorter way round to the food. A wrapped board has a dashed line along its edge (`sprites.make_wrap_board`, made on first use) so the doors can be told from walls. Not measured in the browser: the layer covers more of the screen when the snake straddles an edge.
+- Obstacles are a pre-rendered block (`sprites.make_rock`) blitted per cell each frame; the bonus is the apple's sprite in gold (`palette.bonus`, never ringed, so it is not mistaken for the apple in the colour-blind palette) with a ring that runs down as its moves run out.
+- Not built from #15: levels.
 
 ## Developer mode
 

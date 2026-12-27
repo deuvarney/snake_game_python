@@ -44,3 +44,14 @@ def test_the_colour_blind_apple_has_a_bright_ring_with_a_dark_edge():
     assert COLOUR_BLIND.ring is not None
     edge, bright = COLOUR_BLIND.ring
     assert sum(bright) > sum(edge) + 400 and sum(edge) < 150
+
+
+@pytest.mark.parametrize("name", list(palette.PALETTES))
+def test_every_palette_has_a_bonus_as_deep_as_its_apple_and_not_ringed(name):
+    p = palette.get(name)
+    assert len(p.bonus) == len(p.apple)  # the apple's sprite code draws either
+    from snake.sprites import make_bonus
+
+    pygame = __import__("pygame")
+    pygame.init()
+    assert make_bonus(17, p).get_width() == make_bonus(17, STANDARD).get_width()  # no ring's room

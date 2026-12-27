@@ -1,5 +1,7 @@
 """Surfaces that are drawn once and reused every frame: the board, the apple and the d-pad."""
 
+from dataclasses import replace
+
 import pygame
 
 from snake import constants as c
@@ -110,6 +112,55 @@ def make_apple(radius: int, palette: Palette = STANDARD) -> pygame.Surface:
     pygame.draw.polygon(big, (70, 170, 70), leaf)
     pygame.draw.line(big, (40, 120, 50), leaf[0], leaf[1], max(1, int(r * 0.04)))
     return pygame.transform.smoothscale(big, (size, size))
+
+
+def make_wrap_board(board: pygame.Surface, shape: Shape = WIDE) -> pygame.Surface:
+    """The board with a dashed line along its edge: the walls are doors, not walls."""
+    picture = board.copy()
+    ox, oy = shape.board_origin
+    area = pygame.Rect(ox, oy, shape.board_width, shape.board_height).inflate(-6, -6)
+    dash, gap = 10, 8
+    for x in range(area.left, area.right, dash + gap):
+        end = min(x + dash, area.right)
+        for y in (area.top, area.bottom):
+            pygame.draw.line(picture, c.BONUS_RING, (x, y), (end, y), 3)
+    for y in range(area.top, area.bottom, dash + gap):
+        end = min(y + dash, area.bottom)
+        for x in (area.left, area.right):
+            pygame.draw.line(picture, c.BONUS_RING, (x, y), (x, end), 3)
+    return picture
+
+
+def make_bonus(radius: int, palette: Palette = STANDARD) -> pygame.Surface:
+    """The timed bonus: the apple's shape in gold, never ringed (the apple is, in the colour-blind
+    palette), so the two are told apart."""
+    return make_apple(radius, replace(palette, apple=palette.bonus, ring=None))
+
+
+def make_rock(width: int, height: int) -> pygame.Surface:
+    """An obstacle: a raised stone block that fills a cell, on a transparent background."""
+    big = pygame.Surface((width * _SCALE, height * _SCALE), pygame.SRCALPHA)
+    big.fill((0, 0, 0, 0))
+    w, h = big.get_size()
+    inset = int(w * 0.07)
+    body = pygame.Rect(inset, inset, w - 2 * inset, h - 2 * inset)
+    radius = int(w * 0.18)
+    lift = int(h * 0.09)  # how far the top face sits above its side
+    pygame.draw.rect(big, c.ROCK_DARK, body.move(0, lift // 2), border_radius=radius)
+    pygame.draw.rect(
+        big, c.ROCK_BASE, body.inflate(0, -lift).move(0, -lift // 2), border_radius=radius
+    )
+    top = body.inflate(-int(w * 0.14), -int(h * 0.14) - lift).move(
+        -int(w * 0.02), -lift // 2 - int(h * 0.02)
+    )
+    pygame.draw.rect(big, c.ROCK_LIGHT, top, border_radius=int(radius * 0.7))
+    pygame.draw.rect(
+        big,
+        c.ROCK_TOP,
+        top.inflate(-int(w * 0.18), -int(h * 0.2)).move(-int(w * 0.03), -int(h * 0.03)),
+        border_radius=int(radius * 0.5),
+    )
+    return pygame.transform.smoothscale(big, (width, height))
 
 
 def make_blob_shadow(radius: int) -> pygame.Surface:
