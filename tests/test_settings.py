@@ -2,12 +2,14 @@ import json
 
 import pytest
 
+from snake import constants as c
 from snake.graphics import Graphics
 from snake.settings import (
     Difficulty,
     Settings,
     load_settings,
     save_settings,
+    speed_up_interval,
 )
 from snake.storage import FileStore, MemoryStore
 
@@ -327,3 +329,42 @@ def test_the_board_shape_is_auto_until_chosen_and_is_kept():
 @pytest.mark.parametrize("damaged", ["round", 3, None, ["tall"]])
 def test_a_damaged_board_shape_is_ignored(damaged):
     assert Settings.from_dict({"board_shape": damaged}).board_shape == "auto"
+
+
+# --- speed-up -------------------------------------------------------------------------------------
+
+
+def test_speed_up_is_off_by_default_and_is_a_switch():
+    s = Settings()
+    assert not s.speed_up
+    s.adjust("speed_up", +1)
+    assert s.speed_up
+    s.adjust("speed_up", -1)
+    assert not s.speed_up
+    s.adjust("speed_up", 0, wrap=True)
+    assert s.speed_up
+
+
+def test_speed_up_is_saved_and_a_damaged_value_means_off():
+    store = MemoryStore()
+    save_settings(Settings(speed_up=True), store)
+    assert load_settings(store).speed_up
+    assert not Settings.from_dict({"speed_up": "yes"}).speed_up
+    assert not Settings.from_dict({}).speed_up
+
+
+def test_the_interval_starts_at_the_difficultys_own_and_shrinks_with_each_point():
+    base = Difficulty.REGULAR.interval_ms
+    assert speed_up_interval(base, 0) == base
+    intervals = [speed_up_interval(base, score) for score in range(40)]
+    assert intervals == sorted(intervals, reverse=True)
+    assert intervals[1] < intervals[0]
+
+
+def test_the_interval_never_goes_below_the_floor():
+    for difficulty in Difficulty:
+        base = difficulty.interval_ms
+        floor = round(base * c.SPEEDUP_FLOOR)
+        assert speed_up_interval(base, 1000) == floor
+        assert speed_up_interval(base, 20) >= floor
+        assert speed_up_interval(base, -5) == base  # a score below zero is not a slow-down

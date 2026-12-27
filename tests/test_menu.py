@@ -13,6 +13,7 @@ from snake.menu import (
     RESUME,
     SETTINGS_ROWS,
     game_panel,
+    more_panel,
     move_selection,
     settings_panel,
 )
@@ -86,12 +87,12 @@ def test_the_settings_rows_show_the_current_values():
     values = {r.id: r.value for r in panel.rows}
     assert values == {
         "difficulty": "Hard",
+        "speed_up": "Off",
         "sound": "Off",
         "volume": "30%",
-        "turn_sound": "On",
-        "open_touch": None,
         "quality": "High",
         "graphics": None,
+        "open_more": None,
         BACK: None,
     }
 
@@ -227,14 +228,15 @@ def test_page_panel_picks_the_page_by_name():
 
     settings = Settings()
     assert page_panel("settings", settings) == settings_panel(settings)
+    assert page_panel("more", settings, 1) == more_panel(settings, 1)
     assert page_panel("touch", settings, 2) == touch_panel(settings, 2)
     assert page_panel("graphics", settings) == graphics_panel(settings)
     assert page_panel("performance", settings, 1) == performance_panel(settings, 1)
 
 
-def test_the_turn_click_is_a_switch_on_the_settings_page():
-    on = {r.id: r for r in settings_panel(Settings(turn_sound=True)).rows}["turn_sound"]
-    off = {r.id: r for r in settings_panel(Settings(turn_sound=False)).rows}["turn_sound"]
+def test_the_turn_click_is_a_switch_on_the_more_options_page():
+    on = {r.id: r for r in more_panel(Settings(turn_sound=True)).rows}["turn_sound"]
+    off = {r.id: r for r in more_panel(Settings(turn_sound=False)).rows}["turn_sound"]
     assert (on.value, on.can_decrease, on.can_increase) == ("On", True, False)
     assert (off.value, off.can_decrease, off.can_increase) == ("Off", False, True)
 
