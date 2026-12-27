@@ -168,6 +168,14 @@ CONFETTI: list = [
     (255, 255, 255),
 ]
 
+# The debug overlay (developer mode, F4): the grid, the snake's cells, the smoothed path, the food
+DEBUG_GRID: Colour = (255, 255, 255)
+DEBUG_CELL: Colour = (255, 235, 90)  # the numbers of the snake's cells
+DEBUG_PATH: Colour = (255, 70, 200)
+DEBUG_FOOD: Colour = (255, 255, 255)
+DEBUG_TEXT_SIZE = 14
+DEBUG_PANEL = (300, 78)  # the dark panel the overlay's words are on
+
 # Type: font sizes in pixels. Headings, buttons and the score use the display font, the rest the body font.
 HEADING_SIZE = 44
 SCORE_SIZE = 34

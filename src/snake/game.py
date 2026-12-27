@@ -82,10 +82,37 @@ class Game:
         self.events: list[Event] = []
         self.food: Position | None = self._random_free_cell()
 
-    def start(self) -> None:
-        """Begin a new game."""
+    def start(
+        self,
+        snake: list[Position] | None = None,
+        direction: Direction = Direction.RIGHT,
+        food: Position | None = None,
+    ) -> None:
+        """Begin a new game. Normally on the start cell and with food anywhere; a snake (head
+        first, each cell next to the one before, all on the board), the way it faces and a cell
+        for the food can be given to start from somewhere else, for testing and development.
+        Raises ValueError for a snake or food that does not fit."""
         self.reset()
+        if snake is not None:
+            self._place(snake, direction, food)
+        elif food is not None:
+            self._place([self.start_position], direction, food)
         self.status = Status.PLAYING
+
+    def _place(self, snake: list[Position], direction: Direction, food: Position | None) -> None:
+        cells = set(snake)
+        pairs = zip(snake, snake[1:], strict=False)
+        joined = all(abs(a[0] - b[0]) + abs(a[1] - b[1]) == 1 for a, b in pairs)
+        if not snake or len(cells) != len(snake) or not joined:
+            raise ValueError("a snake is a list of different cells, each next to the one before")
+        if not all(self.grid.contains(p) for p in snake):
+            raise ValueError("the snake must be on the board")
+        if food is not None and (not self.grid.contains(food) or food in cells):
+            raise ValueError("the food must be on a free cell of the board")
+        self.snake = list(snake)
+        self.previous_snake = list(snake)
+        self.direction = direction
+        self.food = self._random_free_cell() if food is None else food
 
     @property
     def head(self) -> Position:

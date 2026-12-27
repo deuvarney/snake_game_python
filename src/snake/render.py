@@ -80,6 +80,8 @@ class Renderer:
         self._shake_ms = 0.0
         self.rects = rects
         self._dt_ms = 0
+        self._debug_path: list[tuple[float, float]] = []  # what the snake was drawn along
+        self._debug_shade: pygame.Surface | None = None
         self.centres_x = [left + w / 2 for left, _, w, _ in rects[0]]
         self.centres_y = [row[0][1] + row[0][3] / 2 for row in rects]
         self._affine = _uniform_steps(self.centres_x, self.centres_y)
@@ -162,6 +164,7 @@ class Renderer:
         self._draw_stats(view)
         self._draw_food(game, progress, now_ms)
         self._draw_snake(game, progress)
+        self._draw_debug(game, view)
         self._draw_particles()
         self._draw_dpad(view)
         self._draw_joystick(view)
@@ -303,6 +306,35 @@ class Renderer:
         knob = rest if view.stick is None else held
         self.screen.blit(knob, knob.get_rect(center=(round(cx + dx), round(cy + dy))))
 
+    def _draw_debug(self, game: Game, view: View) -> None:
+        """Developer mode's overlay: the grid, a number on each of the snake's cells, the path the
+        body is drawn along (the head's point bigger), the food's cell and some lines of text."""
+        if view.debug is None:
+            return
+        screen = self.screen
+        for row in self.rects:
+            for rect in row:
+                pygame.draw.rect(screen, c.DEBUG_GRID, rect, 1)
+        for index, cell in enumerate(game.snake):
+            label = self.fonts.text("body", c.DEBUG_TEXT_SIZE, str(index), c.DEBUG_CELL, c.OUTLINE)
+            centre = self._cell_centre(cell)
+            screen.blit(label, label.get_rect(center=(round(centre[0]), round(centre[1]))))
+        for index, point in enumerate(self._pixels_many(self._debug_path)):
+            pygame.draw.circle(screen, c.DEBUG_PATH, point, 4 if index == 0 else 2)
+        if game.food is not None:
+            x, y = self._cell_centre(game.food)
+            pygame.draw.line(screen, c.DEBUG_FOOD, (x - 8, y), (x + 8, y), 2)
+            pygame.draw.line(screen, c.DEBUG_FOOD, (x, y - 8), (x, y + 8), 2)
+        if self._debug_shade is None:  # a dark panel for the words to sit on, made once
+            self._debug_shade = pygame.Surface(c.DEBUG_PANEL, pygame.SRCALPHA)
+            self._debug_shade.fill((0, 0, 0, 170))
+        screen.blit(self._debug_shade, (self.board_rect.left, self.board_rect.top))
+        top = self.board_rect.top + 4
+        for line in view.debug:
+            text = self.fonts.text("body", c.DEBUG_TEXT_SIZE, line, c.TEXT)
+            screen.blit(text, (self.board_rect.left + 6, top))
+            top += text.get_height()
+
     def _draw_stats(self, view: View) -> None:
         """The frame-rate readout, small, in the frame below the board."""
         if view.stats:
@@ -429,6 +461,7 @@ class Renderer:
                     life_ms=(250, 450),
                     size=(2.5, 5.0),
                 )
+        self._debug_path = path
         # Wider spacing draws fewer circles. The strides below are counted in circles, so they
         # shrink as the spacing grows to keep the same distance between the ones they use.
         spacing = c.SMOOTHNESS_SPACING[self.graphics.smoothness]

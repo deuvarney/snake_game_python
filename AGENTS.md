@@ -6,6 +6,7 @@ A pygame-ce Snake game. Python 3.12+ (developed on 3.14), managed with uv.
 
 ```bash
 uv run python src/main.py      # play
+uv run python src/main.py --seed 1 --length 30 --food 11,8 --slow 3 --debug   # developer options
 uv run pytest                  # tests, headless (dummy SDL drivers)
 uv run ruff check .            # lint
 uv run ruff format .           # format
@@ -32,6 +33,7 @@ src/snake/audio.py     plays the synth sounds through the pygame mixer; silent i
 src/snake/storage.py   where settings are kept: FileStore (desktop), BrowserStore (local storage), MemoryStore. No pygame.
 src/snake/settings.py  Difficulty (name -> move interval) and Settings; load/save as JSON. No pygame.
 src/snake/palette.py   the snake's and apple's colour sets: standard, and blue and orange with a ringed apple for colour-blind players. No pygame.
+src/snake/dev.py       developer options: --seed, --length, --food, --slow, --debug (or the page's ?seed=1&...), and the long snake they start with. No pygame.
 src/snake/graphics.py  the graphics options (smooth edges, body shading, shadow, effects, face), their presets, what the renderer asks. No pygame.
 src/snake/stats.py     rolling frame timing for the on-screen readout. No pygame.
 src/snake/touch.py     steering by touch: SwipeTracker, Joystick, the d-pad's and joystick's geometry and hit test, the modes, asking a browser if it is a phone, telling the page when a swipe outside the canvas should steer. No pygame.
@@ -57,7 +59,7 @@ docs/ROADMAP.md        what is built and what is planned
 - `Game` keeps `previous_snake` and `grew` from the last move so the renderer can slide between the two states (`motion.snake_path`). Anything new that changes the snake must keep these right.
 - Motion and animation maths goes in pure modules with unit tests; `render.py` only draws what they return.
 - The fixed-timestep loop avoids `pygame.time.set_timer`, which pygbag lacks, so the same loop runs in the browser.
-- A test checks that `snake.game`, `snake.layout`, `snake.motion`, `snake.face`, `snake.particles`, `snake.synth`, `snake.settings`, `snake.graphics`, `snake.palette`, `snake.stats`, `snake.shape`, `snake.touch`, `snake.menu` and `snake.storage` import without pygame. Keep it that way.
+- A test checks that `snake.game`, `snake.layout`, `snake.motion`, `snake.face`, `snake.particles`, `snake.synth`, `snake.settings`, `snake.graphics`, `snake.palette`, `snake.dev`, `snake.stats`, `snake.shape`, `snake.touch`, `snake.menu` and `snake.storage` import without pygame. Keep it that way.
 
 ## Conventions
 
@@ -78,6 +80,13 @@ docs/ROADMAP.md        what is built and what is planned
 - The face (`face.py`) is cosmetic: it has its own `random.Random` and never touches the game's. The renderer updates it each frame with the time since the last frame (capped at `FACE_MAX_DT_MS`), which way the head points (`motion.heading`, taken from the smoothed path so it turns gradually) and the vector to the food. Eyes follow the food, the mouth opens when food is close and ahead, the tongue flicks every few seconds (sooner near food, and after eating).
 - **Digestion is a rule, not just an animation.** Eating scores a point and puts a meal at the head (`Game.meals`, the index of the cell each is in). Each move shifts every meal one cell down the body; when one reaches the tail the tail stays put that move and the snake grows by one. So length lags eating by about the snake's length in moves. Consequences: while a meal is in the tail's cell, entering the tail's cell is a collision; the game is won when snake length plus meals equals the number of cells (the snake will fill the board once digested); `Game.grew` means "the tail stayed", not "food was eaten", and `Game.last_eaten` is the food just eaten.
 - The renderer puts a meal in cell `i` at distance `progress + i - 1` from the head (`motion.bulge_scales` makes the body wider there). The cells shift back one as the meal's index goes up one, so on the board the swelling stays where the food was eaten while the body glides through it; that is how this mechanic looks in every snake game. The eaten apple shrinks away while the head arrives and the new one grows in.
+
+## Developer mode
+
+- Options (`dev.DevOptions`, from `dev.parse_args` on the desktop and `dev.parse_query` on the page's `window.location.search`; a bad value means the default, and no option changes the game): `seed` (the game's food, and the renderer's bits and face, come from `random.Random(seed)`, and the game's is reseeded at every start so *every* game is the same, not only the first), `length` (start with a snake this long, laid along a serpentine over the board by `dev.long_snake`, at most one cell short of full, so the win condition is a few moves away), `food` (the first food's cell, ignored if it is not free), `slow` (time runs this many times slower, at most `MAX_SLOW`: `App.update` divides its dt, and the picture goes by `_dev_clock_ms` so the face and bits slow too) and `debug`.
+- `Game.start(snake, direction, food)` takes a starting snake and food (refusing ones that do not fit with `ValueError`); the rules are otherwise the same. The ordinary start passes none.
+- **The overlay** (`View.debug`, `Renderer._draw_debug`; F4 turns it on and off, only when some option is set): the grid, a number on each of the snake's cells, the path the body is drawn along as pink dots (the head's bigger), a cross on the food and four lines of text (move interval, status and progress, length, meals and score, head and food) on a dark panel. It is drawn between the snake and the particles; the path is what `_draw_snake` last drew along.
+- Checked in the browser build: `?seed=1&length=30&debug=1` shows the overlay and the plain address does not (the web smoke test).
 
 ## Effects, sound and pausing
 

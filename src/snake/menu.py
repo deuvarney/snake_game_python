@@ -53,6 +53,7 @@ class View:
     button_hot: bool = False  # the mouse is over it
     countdown: tuple[int, float] | None = None  # (the number to show, how far through it, 0 to 1)
     stats: str | None = None  # the frame-rate readout, when it is turned on
+    debug: tuple[str, ...] | None = None  # developer mode: the overlay's lines of text, or none
     dpad: bool = False  # draw the on-screen arrows
     dpad_pressed: Direction | None = None  # the arrow a finger is on
     joystick: bool = False  # draw the virtual joystick
