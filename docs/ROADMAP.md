@@ -13,6 +13,14 @@ Size is a rough effort: small (an hour), medium (an afternoon), large (days).
 - Fixes: input dropped by a second event loop; moving into the tail's cell counted as a collision
 - README, `AGENTS.md`, `CLAUDE.md`
 - A **tall board** (8 columns, 13 to 16 rows to fit the screen) for a phone held upright, so the game fills the screen instead of being a small strip (cells 29 px to 47 px on a 390 px wide phone, and about 96% of a Pixel 7 Pro's height); it follows the phone between games (Auto) or can be forced with the Board shape setting, and the page no longer stays too wide after turning the phone back
+- **Speed-up** (#14): an option that shortens each move by 2% of the difficulty's own per point, down to 60% of it; Touch controls and the turn click moved to a **More options** page to make room
+- **A tapered tail** (#3): the body narrows to a point over its last cell or so, and the back markings shrink with it
+- **Accessibility, in part** (#16): reduced motion (no shake, flash, flying bits, bobbing or zooming count) and a colour-blind palette (a blue snake and an orange apple with a white ring); WASD works everywhere
+- **Developer mode** (#10): `--seed`, `--length`, `--food`, `--slow` and `--debug` (or `?seed=1&...` in the browser) and a debug overlay on F4; `Game.start` can take a snake and food
+- **Frame snapshots** (#11): a dozen screens drawn offscreen from seeded scenes and compared with `tests/snapshots/`, with a tolerance and `--update-snapshots`
+- **A leaderboard** (#13): the best five scores for each difficulty (and with Speed-up), with arcade-style initials, a Scores page on the title and the game-over panel, kept in a file or local storage
+- The tests are type-checked too (`ty` covers `tests/`), and every unseeded random source in them is seeded
+- **Touch controls** (#17): swipe, on-screen arrows and a virtual joystick, a Touch controls page, a swipe that starts outside the board; **installable and offline** (#20): manifest, icons, a service worker, share-preview tags
 - A fix for a flaky web smoke test: the page could leave the canvas squeezed on a slow load, so clicks missed; the game now asks the page to refit
 - An MIT licence (#9); `main` requires the Ruff, Types, Tests and web smoke checks before a change merges (#8); README screenshots, a diagram and the design reasons, made by `tools/make_screenshots.py`; Open Graph and Twitter tags with a share picture
 
@@ -84,34 +92,29 @@ Measured in headless Chromium: drawing costs 1-2.3 ms a frame and the loop holds
 
 Each is its own pull request. They build on `motion.py` and the `progress` value.
 
-1. **Triangular tail** (#3). Small to medium. The tail ends in a rounded point now; taper it towards a triangle. It needs a width profile along the path (`bulge_scales` already scales width for meals) and a test that the width is smallest at the last cell. Check it on corners, where a pointed end can fold over itself.
-2. **Research: cheaper drawing** (#4). Small. A spike on what to precompute or cache, since the game lives on a grid: the smoothed path once per move rather than per frame, tables for cell centres and corner arcs, reusing the snake layer, caching menu panels. Profile first, then one issue per change worth making.
-3. **Adaptive detail by device speed** (#5). Medium. Measure frame time and move between quality tiers (supersampling, particles, soft shadows) with a gap between the thresholds so it does not flicker, and a Settings choice of Auto or fixed. It matters most for phones in the browser; tune on real hardware. Only drawing and effects change with the tier, never the rules.
-4. **Music** (#6). Small to medium. A synthesised looping tune with its own volume. Needs a person to listen to it.
-5. **Isometric camera or real 3D (optional)** (#7). Large. Only if the shaded top-down look is not enough; real 3D would be a rewrite of the rendering and would make the web build much harder.
+1. **Research: cheaper drawing** (#4). Small. A spike on what to precompute or cache, since the game lives on a grid: the smoothed path once per move rather than per frame, tables for cell centres and corner arcs, reusing the snake layer, caching menu panels. Profile first, then one issue per change worth making. (Some of it is done: the strides and the per-disc work, see AGENTS.md.)
+2. **Adaptive detail by device speed** (#5). Medium. The presets, the frame-rate cap and the readout are built; what is left is an **Auto** choice that measures frame time and steps between presets, down quickly and up slowly with a gap between the thresholds so it does not flicker. Tune on real hardware.
+3. **Music** (#6). Small to medium. A synthesised looping tune with its own volume. Needs a person to listen to it.
+4. **Isometric camera or real 3D (optional)** (#7). Large. Only if the shaded top-down look is not enough; real 3D would be a rewrite of the rendering and would make the web build much harder.
 
 ## Planned: platform and web
 
-- **Touch controls** (#17). Medium. Menus already work by tap; steering needs swipes or an on-screen pad, and the page needs checking on phones.
 - **Don't depend on pygbag's CDN at runtime** (#18). Small to medium. Self-host or pin the runtime; the browser gets pygame-ce 2.5.7, the desktop 2.5.8.
 - **Check the sound in real browsers and on phones** (#19). Small. Nothing automated can hear it.
-- **Web page polish** (#20). Small to medium. Share preview, home-screen manifest, fullscreen.
+- **Fullscreen button** (#43). Small. The rest of the old web page polish item (share preview, manifest, offline) is built.
 
 ## Planned: mechanics
 
 Each of these changes how the game plays, so none is built until chosen.
 
-1. **Leaderboard** (#13). Medium. The best few scores per difficulty, kept through `storage.py`, with name entry. A pure `scores.py` with tests. Online scores need a server, so that is a separate decision.
-2. **Speed that rises with score** (#14). Small. A function of score on top of each difficulty's base interval, as a Settings choice.
-3. **Variants** (#15). Medium. Wrap-around walls, bonus food that times out, obstacles and levels.
-4. **Accessibility** (#16). Small to medium. Reduced motion, a colour-blind-safe palette, key rebinding and WASD, scaling.
+1. **Variants** (#15). Medium. Wrap-around walls, bonus food that times out, obstacles and levels.
+2. **Accessibility, what is left** (#16). Small to medium. Key rebinding (open as #41) and scaling the window.
+3. **Online scores.** A server, so a separate decision from the local leaderboard; also a way to clear the local table.
 
 ## Planned: process
 
-1. **Developer mode** (#10): `--seed N`, a chosen start, slow motion and a debug overlay. Small.
-2. **Frame snapshots** (#11). Small. Compare rendered frames against stored images, with a tolerance.
-3. **Type-check the tests.** Small. `ty` covers `src/` and `tools/`; `tests/` has about 50 findings, nearly all the optional `Panel` from `menu.game_panel` used as if always present.
-4. **Dependabot alerts and security updates.** Small. Off in the repository's settings; a person turns them on (Settings, Code security).
+1. **Dependabot alerts and security updates.** Small. Off in the repository's settings; a person turns them on (Settings, Code security).
+2. **Check on real devices** (#19). The sound in Chrome, Firefox and Safari and on a phone, touch on a real phone, and the install prompt: nothing automated can do these.
 
 ## How the roadmap and the issues fit together
 
