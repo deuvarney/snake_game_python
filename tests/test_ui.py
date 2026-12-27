@@ -430,3 +430,29 @@ def test_the_title_footer_fits_under_the_narrowest_board(fonts):
 
     text = fonts.text("body", c.STATS_SIZE, TITLE_FOOTER, c.TEXT)
     assert text.get_width() <= TALL.screen_size[0] - 2 * TALL.side_margin
+
+
+def _board_of(shape):
+    return pygame.Rect(*shape.board_origin, shape.board_width, shape.board_height)
+
+
+@pytest.mark.parametrize("rows", [13, 14, 15, 16])
+@pytest.mark.parametrize("mode", ["off", "swipe", "buttons"])
+def test_the_title_on_a_tall_board_sits_below_the_snakes_start_in_a_thumbs_reach(rows, mode, fonts):
+    """At the top of a phone it was the far end from the thumb. The start cell is mid-board, so
+    the title goes in the lower half, clear of it, centred in what is left."""
+    from snake.layout import cell_rects
+    from snake.shape import Shape
+
+    shape = Shape("tall", c.TALL_COLUMNS, rows, c.TALL_SIDE_MARGIN)
+    board = _board_of(shape)
+    rects = cell_rects(shape.columns, shape.rows, c.CELL_SIZE, c.GAP, shape.board_origin)
+    column, row = shape.start
+    start = pygame.Rect(*rects[row][column])
+    panel_rect = ui.panel_layout(fonts, game_panel(Status.READY, touch_mode=mode), board).rect
+    assert panel_rect.top > start.bottom
+    assert board.contains(panel_rect)
+    assert panel_rect.top > board.centery
+    free_above = panel_rect.top - start.bottom
+    free_below = board.bottom - panel_rect.bottom
+    assert abs(free_above - free_below) <= 2

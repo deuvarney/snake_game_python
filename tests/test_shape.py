@@ -129,13 +129,13 @@ def test_the_tall_title_panel_stays_clear_of_the_snakes_start_cell():
     from snake.ui import panel_layout
 
     layout = panel_layout(renderer.fonts, game_panel(Status.READY), renderer.board_rect)
-    start_top = (
+    start_bottom = (
         TALL.board_origin[1]
         + TALL.start[1] * (c.CELL_SIZE + c.GAP)
         + c.CELL_SIZE // 2
-        - c.HEAD_RADIUS
+        + c.HEAD_RADIUS
     )
-    assert layout.rect.bottom <= start_top
+    assert layout.rect.top >= start_bottom  # below it, where a thumb reaches
 
 
 # --- the app ---------------------------------------------------------------------------------

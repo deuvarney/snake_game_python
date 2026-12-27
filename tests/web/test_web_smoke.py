@@ -485,8 +485,10 @@ def test_a_phone_gets_a_tall_board_that_follows_it_when_it_is_turned(site, tmp_p
             wait_for(page, fits, what + "\n" + str(page.evaluate(CANVAS_BOX)), console, seconds=20)
             box = page.evaluate(CANVAS_BOX)
             shot = pixels(page, tmp_path / "turned.png")
-            # the low part of the board, away from the title panel and the snake, is teal tiles
-            ys = [int(box["top"] + box["height"] * f) for f in (0.86, 0.88, 0.9, 0.92)]
+            # the part of the board away from the title panel and the snake is teal tiles: the top
+            # of a tall board (the panel is below the start), the bottom of a wide one (above it)
+            rows = (0.86, 0.88, 0.9, 0.92) if shape == WIDE else (0.12, 0.15, 0.18, 0.21)
+            ys = [int(box["top"] + box["height"] * f) for f in rows]
             xs = [int(box["left"] + box["width"] * f) for f in (0.2, 0.35, 0.5, 0.65, 0.8)]
             teal = [_is_teal(shot.get_at((x, y))) for x in xs for y in ys]
             return box, sum(teal) / len(teal) > 0.3

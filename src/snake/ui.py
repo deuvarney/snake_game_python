@@ -212,6 +212,21 @@ PANEL_CACHE_SIZE = 64  # finished panels kept; far more than the screens a playe
 ARROW_HIT_WIDTH = 44  # wider than the arrow itself, so a finger can hit it
 
 
+def _panel_top(panel: Panel, board: pygame.Rect, height: int) -> int:
+    """Where a panel's top edge goes. A "top" panel keeps clear of the snake's start cell, which is
+    mid-board. On a wide board that means the top; on a tall one (a phone held upright) the top
+    is the far end from the thumb, so it goes in the room below the start cell instead."""
+    if panel.anchor != "top":
+        return board.centery - height // 2
+    if board.height <= board.width:
+        return board.top + c.PANEL_TOP
+    pitch = c.CELL_SIZE + c.GAP
+    rows = (board.height + c.GAP) // pitch
+    start_bottom = board.top + (rows // 2 + 1) * pitch - c.GAP
+    middle = (start_bottom + board.bottom) // 2
+    return max(middle - height // 2, start_bottom + c.PANEL_TOP)
+
+
 def _measure(fonts: Fonts, panel: Panel, board: pygame.Rect):
     tone = c.HEADING_TONES.get(panel.tone, c.HEADING_TONES["normal"])
     heading = fonts.text("display", c.HEADING_SIZE, panel.heading, tone, c.OUTLINE, 3)
@@ -240,9 +255,7 @@ def _measure(fonts: Fonts, panel: Panel, board: pygame.Rect):
     scale = min(1.0, board.width / width)
     rect = pygame.Rect(0, 0, round(width * scale), round(height * scale))
     rect.centerx = board.centerx
-    rect.top = (
-        board.top + c.PANEL_TOP if panel.anchor == "top" else board.centery - rect.height // 2
-    )
+    rect.top = _panel_top(panel, board, rect.height)
     return natural, rect, scale, heading, note, hints, row_width
 
 
