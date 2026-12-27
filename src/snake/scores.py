@@ -70,6 +70,13 @@ class Scores:
         del table[TABLE_SIZE:]
         return place
 
+    def clear(self) -> None:
+        """Forget every score on every board."""
+        self.tables.clear()
+
+    def is_empty(self) -> bool:
+        return not any(self.tables.values())
+
     def to_dict(self) -> dict:
         return {
             "version": VERSION,

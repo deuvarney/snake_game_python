@@ -62,6 +62,7 @@ class Page(Enum):
     INITIALS = "initials"  # after a game that made the table, in place of the game-over panel
     GRAPHICS = "graphics"
     PERFORMANCE = "performance"
+    EXTRAS = "extras"  # from more: what is not a setting (clearing the scores)
 
 
 class App:
@@ -123,6 +124,7 @@ class App:
         self.elapsed_ms: float = 0  # time since the last move
         self.mouse: tuple[int, int] | None = None  # where the pointer last was
         self.countdown_ms: float | None = None  # time left of the get-ready count after a pause
+        self._confirm_clear = False  # Clear scores has been asked once and waits for a second
         self._apply_settings()
 
     def _build_board(self) -> None:
@@ -269,8 +271,18 @@ class App:
                 return menu.scores_panel(difficulty, speed_up, table, self.selected)
             if self.page is Page.INITIALS:
                 return menu.initials_panel("".join(self._letters), self._pending, self.selected)
+            if self.page is Page.EXTRAS and self.selected != menu.EXTRAS_ROWS.index(
+                menu.CLEAR_SCORES
+            ):
+                self._confirm_clear = False  # moved off the row: the question is forgotten
             return menu.page_panel(
-                self.page.value, self.settings, self.selected, in_game, self._fullscreen_state()
+                self.page.value,
+                self.settings,
+                self.selected,
+                in_game,
+                self._fullscreen_state(),
+                self._confirm_clear,
+                not self.scores.is_empty(),
             )
         over = self.game.status in (Status.LOST, Status.WON)
         best = self.scores.best(self._game_key) if over else None
@@ -607,6 +619,7 @@ class App:
         current = rows[self.selected]
         not_a_choice = (menu.BACK, *menu.OPENS)  # rows that go somewhere rather than change
         if key in UP_KEYS + DOWN_KEYS:
+            self._confirm_clear = False
             self.selected = menu.move_selection(
                 self.selected, -1 if key in UP_KEYS else +1, len(rows)
             )
@@ -627,10 +640,12 @@ class App:
         self._return_selected.append(self.selected)
         self.page = Page(name)
         self.selected = 0
+        self._confirm_clear = False
 
     def _leave_settings(self) -> None:
         """Back one page: from a sub-page to the one it was opened from, from the settings page
         to the game."""
+        self._confirm_clear = False
         parent = menu.PARENT.get(self.page.value)
         if parent is not None:
             self.page = Page(parent)
@@ -692,6 +707,17 @@ class App:
         """The rows that are not settings (the scores, the initials, fullscreen). True if it was one."""
         if name == "fullscreen":
             self._toggle_fullscreen()
+        elif name == menu.CLEAR_SCORES:
+            if wrap and not self.scores.is_empty():  # chosen, not an arrow key going past it
+                if self._confirm_clear:
+                    self.scores.clear()
+                    self._confirm_clear = False
+                    try:
+                        save_scores(self.scores, self.scores_store)
+                    except OSError:
+                        pass  # gone for this session; there is just nowhere to keep that
+                else:
+                    self._confirm_clear = True
         elif name.startswith("letter_"):
             slot = int(name.removeprefix("letter_"))
             at = LETTERS.index(self._letters[slot])
