@@ -62,7 +62,7 @@ docs/ROADMAP.md        what is built and what is planned
 - `Game` keeps `previous_snake` and `grew` from the last move so the renderer can slide between the two states (`motion.snake_path`). Anything new that changes the snake must keep these right.
 - Motion and animation maths goes in pure modules with unit tests; `render.py` only draws what they return.
 - The fixed-timestep loop avoids `pygame.time.set_timer`, which pygbag lacks, so the same loop runs in the browser.
-- A test checks that `snake.game`, `snake.layout`, `snake.motion`, `snake.face`, `snake.particles`, `snake.synth`, `snake.settings`, `snake.graphics`, `snake.palette`, `snake.dev`, `snake.scores`, `snake.stats`, `snake.shape`, `snake.touch`, `snake.menu` and `snake.storage` and `snake.fullscreen` import without pygame. Keep it that way.
+- A test checks that `snake.game`, `snake.layout`, `snake.motion`, `snake.face`, `snake.particles`, `snake.synth`, `snake.settings`, `snake.graphics`, `snake.palette`, `snake.dev`, `snake.scores`, `snake.stats`, `snake.shape`, `snake.touch`, `snake.menu`, `snake.storage` and `snake.fullscreen` import without pygame. Keep it that way.
 
 ## Conventions
 
@@ -92,7 +92,8 @@ docs/ROADMAP.md        what is built and what is planned
 - **A game is scored where it was started** (`App._board`, set when Play is chosen), not where the settings are now (they can be changed from the pause menu). `App._check_game_over` runs once per game (`_scored`), from `update`, as soon as the status is lost or won; if the score `qualifies` it opens `Page.INITIALS` in place of the game-over panel, with the last initials (`Settings.initials`, kept with the settings) and Save highlighted, so Enter saves at once. Three letters set with the arrows (arcade style, no typing: WASD are arrow keys here, and a phone has no keyboard); Skip, Esc and the corner button leave the score out. Keys are ignored while the death animation hides the panel (`panel_ready`), so one pressed as the snake died is not an answer. Then the game-over panel shows how the score compares ("New best!", "Best: N").
 - `Page.SCORES` (the **Scores** row on the title and the game-over panel; the pause menu has none) shows one board's table with a choice row for the difficulty and a switch for Speed-up (what is looked at, not what is chosen: the settings do not change; `App._scores_board`). It opens on the board just played after a game, else the one in use. The score rows are plain labels with no value so they have no arrows; they are in the row list, so the highlight can land on them and Enter does nothing. These two pages are not in `Settings.adjust`: `App._change_page_row` handles their rows before it.
 - **The title's key hints moved out of the panel** into a line in the frame under the board (`menu.TITLE_FOOTER`, `View.footer`, `Renderer._draw_footer`; hidden with the frame-rate readout and for a touch player, who has a note instead). With a third row the panel would cover the snake's start cell (`test_the_title_panel_stays_clear_of_the_snakes_start_cell`), and `PANEL_TOP` went from 14 to 8 for the same reason.
-- Not built: online scores (a server, and a separate decision), a way to clear the table.
+- **Clearing** is on `Page.EXTRAS` (More options > Extras > Clear all scores): it asks twice (`App._confirm_clear`, forgotten when the highlight moves or the page changes; an arrow key never confirms) and writes the empty table at once. The Scores page is at `MAX_ROWS`, which is why it is not there.
+- Not built: online scores (a server, and a separate decision).
 
 ## Frame snapshots
 

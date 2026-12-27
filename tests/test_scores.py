@@ -150,3 +150,16 @@ def test_a_file_that_is_out_of_order_or_too_long_is_put_right():
     rows = [{"score": s, "initials": "AAA", "date": DATE} for s in (3, 9, 1, 7, 5, 8, 2)]
     table = load_scores(MemoryStore(json.dumps({"tables": {"regular": rows}}))).table("regular")
     assert [e.score for e in table] == [9, 8, 7, 5, 3]
+
+
+def test_clear_forgets_every_board():
+    scores = Scores()
+    scores.add("regular", 5, "AAA", "2026-01-01")
+    scores.add("hard+", 3, "BBB", "2026-01-02")
+    assert not scores.is_empty()
+    scores.clear()
+    assert scores.is_empty() and scores.tables == {} and scores.best("regular") == 0
+
+
+def test_a_new_table_is_empty():
+    assert Scores().is_empty()

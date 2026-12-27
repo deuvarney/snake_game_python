@@ -1977,3 +1977,71 @@ def test_the_fullscreen_row_says_it_is_not_available_where_it_is_not():
         row = more_row(app, FULLSCREEN_ROW)
         assert row.value == "Not here" and not (row.can_decrease or row.can_increase)
         app.handle(key(pygame.K_RETURN))  # nothing happens, and nothing breaks
+
+
+# --- clearing the scores ------------------------------------------------------------------------
+
+EXTRAS_ROW = menu.MORE_ROWS.index(menu.OPEN_EXTRAS)
+CLEAR_ROW = menu.EXTRAS_ROWS.index(menu.CLEAR_SCORES)
+
+
+def open_extras(app):
+    """From the title: Settings, More options, Extras."""
+    open_page(app, MORE_PAGE_ROW)
+    go_to_row(app, EXTRAS_ROW)
+    app.handle(key(pygame.K_RETURN))
+    assert app.page.value == "extras"
+
+
+def app_with_a_score(tmp_path):
+    app = scoring_app(tmp_path)
+    finish(app, 4)
+    app.handle(key(pygame.K_RETURN))  # save the initials
+    assert app.scores.best("regular") == 4
+    app.game.reset()
+    return app
+
+
+def test_clearing_the_scores_asks_twice_and_then_empties_them_for_good(tmp_path):
+    app = app_with_a_score(tmp_path)
+    open_extras(app)
+    assert more_row(app, CLEAR_ROW).label == "Clear all scores"
+    app.handle(key(pygame.K_RETURN))
+    assert more_row(app, CLEAR_ROW).label == "Sure? Enter again"
+    assert app.scores.best("regular") == 4  # only asked so far
+    app.handle(key(pygame.K_RETURN))
+    assert app.scores.tables == {}
+    assert more_row(app, CLEAR_ROW).value == "None saved"
+    again = scoring_app(tmp_path)  # the file was written too
+    assert again.scores.tables == {}
+
+
+def test_the_clear_question_is_forgotten_when_the_highlight_or_the_page_moves(tmp_path):
+    app = app_with_a_score(tmp_path)
+    open_extras(app)
+    app.handle(key(pygame.K_RETURN))
+    app.handle(key(pygame.K_DOWN))
+    app.handle(key(pygame.K_UP))
+    assert more_row(app, CLEAR_ROW).label == "Clear all scores"
+    app.handle(key(pygame.K_RETURN))
+    app.handle(key(pygame.K_ESCAPE))  # back to More
+    go_to_row(app, EXTRAS_ROW)
+    app.handle(key(pygame.K_RETURN))
+    assert more_row(app, CLEAR_ROW).label == "Clear all scores"
+    assert app.scores.best("regular") == 4
+
+
+def test_an_arrow_key_does_not_clear_the_scores(tmp_path):
+    app = app_with_a_score(tmp_path)
+    open_extras(app)
+    for arrow in (pygame.K_RIGHT, pygame.K_LEFT, pygame.K_RIGHT):
+        app.handle(key(arrow))
+    assert more_row(app, CLEAR_ROW).label == "Clear all scores"
+    assert app.scores.best("regular") == 4
+
+
+def test_with_no_scores_there_is_nothing_to_clear(app):
+    open_extras(app)
+    assert more_row(app, CLEAR_ROW).value == "None saved"
+    app.handle(key(pygame.K_RETURN))
+    assert more_row(app, CLEAR_ROW).value == "None saved"  # no question to answer

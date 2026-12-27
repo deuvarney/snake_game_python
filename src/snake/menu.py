@@ -188,11 +188,14 @@ SETTINGS = "settings"
 MORE = "more"
 SCORES = "scores"
 INITIALS = "initials"
+EXTRAS = "extras"
 TOUCH = "touch"
 GRAPHICS = "graphics"
 PERFORMANCE = "performance"
 OPEN_TOUCH = "open_touch"
 OPEN_PERFORMANCE = "open_performance"
+OPEN_EXTRAS = "open_extras"
+CLEAR_SCORES = "clear_scores"
 MAX_ROWS = 8
 
 SETTINGS_ROWS = (
@@ -210,7 +213,16 @@ LETTER_ROWS = tuple(f"letter_{i}" for i in range(board.INITIALS_LENGTH))
 SAVE_SCORE = "save_score"
 SCORES_ROWS = ("scores_difficulty", "scores_speed_up", *RANK_ROWS, BACK)
 INITIALS_ROWS = (*LETTER_ROWS, SAVE_SCORE, BACK)
-MORE_ROWS = (OPEN_TOUCH, "turn_sound", "reduced_motion", "colour_blind", "fullscreen", BACK)
+MORE_ROWS = (
+    OPEN_TOUCH,
+    "turn_sound",
+    "reduced_motion",
+    "colour_blind",
+    "fullscreen",
+    OPEN_EXTRAS,
+    BACK,
+)
+EXTRAS_ROWS = (CLEAR_SCORES, BACK)
 TOUCH_ROWS = ("touch", "pad_side", "pad_size", "swipe_feel", BACK)
 GRAPHICS_ROWS = (
     *(GRAPHICS_PREFIX + option for option in gfx.LOOKS_OPTIONS),
@@ -224,12 +236,13 @@ PERFORMANCE_ROWS = (
     "fps",
     BACK,
 )
-NOT_SETTINGS = ("fullscreen",)  # rows that change something other than the settings
+NOT_SETTINGS = ("fullscreen", CLEAR_SCORES)  # rows that change something other than the settings
 PAGE_ROWS = {
     SETTINGS: SETTINGS_ROWS,
     MORE: MORE_ROWS,
     SCORES: SCORES_ROWS,
     INITIALS: INITIALS_ROWS,
+    EXTRAS: EXTRAS_ROWS,
     TOUCH: TOUCH_ROWS,
     GRAPHICS: GRAPHICS_ROWS,
     PERFORMANCE: PERFORMANCE_ROWS,
@@ -239,8 +252,15 @@ OPENS = {
     OPEN_TOUCH: TOUCH,
     OPEN_GRAPHICS: GRAPHICS,
     OPEN_PERFORMANCE: PERFORMANCE,
+    OPEN_EXTRAS: EXTRAS,
 }
-PARENT = {MORE: SETTINGS, TOUCH: MORE, GRAPHICS: SETTINGS, PERFORMANCE: GRAPHICS}  # where Back goes
+PARENT = {
+    MORE: SETTINGS,
+    EXTRAS: MORE,
+    TOUCH: MORE,
+    GRAPHICS: SETTINGS,
+    PERFORMANCE: GRAPHICS,
+}  # where Back goes
 
 SETTINGS_WIDTH = 520  # wide enough for the longest note, so the pages never change size
 
@@ -328,9 +348,22 @@ def more_panel(settings: Settings, selected: int = 0, fullscreen: bool | None = 
         Row("fullscreen", "Fullscreen", "Not here")
         if fullscreen is None
         else _switch("fullscreen", "Fullscreen", fullscreen),
+        Row(OPEN_EXTRAS, "Extras"),
         Row(BACK, "Back"),
     ]
     return _page("More options", rows, selected, MORE_NOTE)
+
+
+def extras_panel(selected: int = 0, confirm_clear: bool = False, any_scores: bool = True) -> Panel:
+    """Things that are not settings: for now, forgetting the best scores (which asks twice)."""
+    if not any_scores:
+        clear = Row(CLEAR_SCORES, "Clear all scores", "None saved")
+    elif confirm_clear:
+        clear = Row(CLEAR_SCORES, "Sure? Enter again")
+    else:
+        clear = Row(CLEAR_SCORES, "Clear all scores")
+    note = "Clearing removes every best score, on every difficulty."
+    return _page("Extras", [clear, Row(BACK, "Back")], selected, note)
 
 
 def scores_panel(
@@ -437,8 +470,12 @@ def page_panel(
     selected: int = 0,
     in_game: bool = False,
     fullscreen: bool | None = None,
+    confirm_clear: bool = False,
+    any_scores: bool = True,
 ) -> Panel:
     """The panel for a settings page, by name."""
+    if page == EXTRAS:
+        return extras_panel(selected, confirm_clear, any_scores)
     if page == MORE:
         return more_panel(settings, selected, fullscreen)
     if page == TOUCH:
