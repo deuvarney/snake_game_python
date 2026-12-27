@@ -8,7 +8,7 @@ A classic Snake game built with [pygame-ce](https://pyga.me/). Steer the snake a
 
 <p align="center">
   <img src="docs/screenshots/playing.png" alt="A green snake winding across a teal board; its body swells where it has eaten, and a red apple waits ahead" width="49%">
-  <img src="docs/screenshots/title.png" alt="The title panel: Play and Settings over the board, with the snake's head below" width="49%">
+  <img src="docs/screenshots/title.png" alt="The title panel: Play, Settings and Scores over the board, with the snake's head below" width="49%">
 </p>
 
 ## Run it on your computer
@@ -30,6 +30,7 @@ uv run python src/main.py
 - **P** or **Esc** pauses and resumes (the game also pauses when you switch away from the window). After choosing Resume the game counts 3, 2, 1 before the snake moves, so you can get your hands ready; Esc during the count goes back to the menu. **Esc** or **Backspace** also leaves the settings.
 - **M** mutes and unmutes the sound, on any screen
 - **F3** shows or hides the frame rate (fps, how long drawing takes, and how many frames came late) under the board
+- **F4** shows or hides the debug overlay, but only when a [developer option](#developer-options) is set
 
 ## Settings
 
@@ -42,11 +43,15 @@ Open **Settings** from the title, the pause menu or the game-over panel. Left an
 | Hard       | 180 ms         | 5.6            |
 | Expert     | 125 ms         | 8.0            |
 
-A new difficulty applies from the next game, so changing it from the pause menu never speeds up the snake you are steering. **Sound** and **Volume** (steps of 10) apply at once; **Turn click** switches off the small click that sounds on each turn.
+A new difficulty applies from the next game, so changing it from the pause menu never speeds up the snake you are steering. **Speed-up** (off by default) makes the snake faster as your score rises: each point shortens a move by 2% of the difficulty's own, down to 60% of it, which is reached at 20 points (Expert never gets quicker than 75 ms). It, too, starts with the next game. **Sound** and **Volume** (steps of 10) apply at once.
 
-**Touch controls** opens a page: *Controls* chooses how to steer by touch (*Auto*: swipe once a touch screen is detected; *Swipe*; *Buttons*, arrows on the screen; *Joystick*, a virtual stick you hold and push the way you want to go; or *Off*), *Control side* puts the arrows or the joystick at the left or the right, *Control size* is Small, Medium or Large, and *Swipe sensitivity* is how far a finger must move to turn (Low, Medium, High).
+**More options** opens a page with **Turn click** (the small click that sounds on each turn), **Reduced motion** (no screen shake, no white flash when you die, no flying bits when you eat, die or win, no bobbing apple and no zooming count; the snake and its face still move), **Colour-blind** (a blue snake and an orange apple with a white ring round it, in place of green and red, so the apple is told apart by its outline and not by colour alone) and **Touch controls**, which opens a page of its own: *Controls* chooses how to steer by touch (*Auto*: swipe once a touch screen is detected; *Swipe*; *Buttons*, arrows on the screen; *Joystick*, a virtual stick you hold and push the way you want to go; or *Off*), *Control side* puts the arrows or the joystick at the left or the right, *Control size* is Small, Medium or Large, and *Swipe sensitivity* is how far a finger must move to turn (Low, Medium, High).
 
 **Graphics** is *Low*, *Medium* or *High*, and **Customise graphics** sets smooth edges, body shading, shadow, effects and the face one by one (the page then says *Custom*), and **Board shape**: *Auto* gives a phone held upright the tall board and everything else the wide one, or you can force *Wide* or *Tall* (it takes effect on the title or from the next game, and a Tall board on a computer is a 448 x 770 window, taller than some laptop screens). Lower settings draw less, which helps a slow device or a high-refresh display. **Performance**, a page inside Graphics, has *Frame rate* (*Full* draws on every screen refresh; *Half* or *Third* on every 2nd or 3rd, which keeps the pace even on a 120 Hz or faster screen the game cannot keep up with), *Body smoothness* (how finely the curve of the body is drawn: Fine, Normal or Coarse) and *Show frame rate*.
+
+## Scores
+
+The five best scores are kept for each difficulty, and apart for each difficulty with Speed-up on, because scores at different speeds cannot be compared. When a game ends with a score that makes the table, you are asked for three initials, set with the arrow keys like an old arcade machine (the last ones you used are already there, and Enter saves them). Skip leaves the score out. **Scores**, on the title and the game-over panel, shows the tables; the game-over panel also says whether you set a new best. They are kept in a file next to your settings, or in the browser's local storage, and are not shared.
 
 ## Rules
 
@@ -55,6 +60,7 @@ A new difficulty applies from the next game, so changing it from the pause menu 
 - Eating food scores a point. You can see the meal travel down the snake's body, and the snake grows by one cell when it reaches the tail.
 - Hitting a wall or the snake's own body ends the game. The cell the tail is leaving is safe to enter.
 - Filling the board wins the game: the game is won when the snake, once it has digested everything it has eaten, would cover every cell.
+- The tail narrows to a point over its last cell or so; that is only how it looks.
 
 ## How it works
 
@@ -71,6 +77,7 @@ flowchart LR
     Game -->|events| App
     App --> Audio[audio.py] --> Synth[synth.py: sounds made from maths]
     App <--> Settings[settings.py] <--> Storage[storage.py: a file, or the browser's local storage]
+    App <--> Scores[scores.py: the best scores] <--> Storage
 ```
 
 `App` runs a fixed-timestep loop: the rules move the snake once per move interval, while drawing happens every frame and is told how far through the move it is, so the snake glides between cells. The rules, the movement maths, the face, the particles, the sounds, the settings and the menus' content are plain Python with no pygame in them and are unit-tested on their own; pygame is kept to the app loop, the renderer, the sprites, the menu drawing and the audio player.
@@ -91,7 +98,26 @@ uv run ruff check .           # lint
 uv run ruff format .          # format
 uv run ty check               # types
 uv run python tools/make_screenshots.py   # redraw docs/screenshots and web/preview.png
+uv run pytest tests/test_snapshots.py --update-snapshots   # redraw tests/snapshots after a look you meant to change
 ```
+
+### Developer options
+
+Options for looking at things that would otherwise take ten minutes of play. None changes how the game is played when it is not given.
+
+```bash
+uv run python src/main.py --seed 1 --length 30 --food 11,8 --slow 3 --debug
+```
+
+In the browser they go in the address: `?seed=1&length=30&food=11,8&slow=3&debug=1`.
+
+| Option | What it does |
+| ------ | ------------ |
+| `--seed N` | every game has the same food (and the same flying bits), including each Play again |
+| `--length N` | start with a snake this long, laid across the board (at most one cell short of full, so a win is a few moves away) |
+| `--food C,R` | the first food is in this column and row, if the cell is free |
+| `--slow X` | time runs X times slower: the rules, the gliding and the effects |
+| `--debug` | start with the overlay on: the grid, a number on each of the snake's cells, the path its body is drawn along, the food, and the move interval, status, length and meals. F4 turns it on and off |
 
 ### The web version
 
