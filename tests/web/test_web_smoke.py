@@ -320,8 +320,10 @@ def test_a_swipe_that_starts_outside_the_canvas_steers_on_a_phone(site, tmp_path
         )
         page.wait_for_timeout(1500)
         box = page.locator("canvas#canvas").bounding_box()
+        viewport = page.viewport_size
+        assert box is not None and viewport is not None
         assert box["y"] > 8, "the phone's canvas should leave some page above it"
-        shape = tall_for(page.viewport_size["width"], page.viewport_size["height"])
+        shape = tall_for(viewport["width"], viewport["height"])
         assert tuple(page.evaluate("[canvas.width, canvas.height]")) == shape.screen_size
         scale = box["width"] / shape.screen_size[0]
 
@@ -355,9 +357,7 @@ def test_a_swipe_that_starts_outside_the_canvas_steers_on_a_phone(site, tmp_path
         image = pixels(page, tmp_path / "after.png")
         # The snake starts level, in the middle row, heading right. If it had turned down its green is
         # lower on average than that row; if the swipe had not got through it would not be.
-        dpr = (
-            image.get_width() / page.viewport_size["width"]
-        )  # a phone's screenshot is in device pixels
+        dpr = image.get_width() / viewport["width"]  # a phone's screenshot is in device pixels
         row = cell_rects(shape.columns, shape.rows, c.CELL_SIZE, c.GAP, shape.board_origin)[
             shape.start[1]
         ]
@@ -450,7 +450,8 @@ def test_a_phone_gets_a_tall_board_that_follows_it_when_it_is_turned(site, tmp_p
     from snake.shape import WIDE, tall_for
 
     console = []
-    upright, sideways = {"width": 390, "height": 844}, {"width": 844, "height": 390}
+    upright = sync_api.ViewportSize(width=390, height=844)
+    sideways = sync_api.ViewportSize(width=844, height=390)
     with sync_api.sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         context = browser.new_context(viewport=upright, has_touch=True, is_mobile=True)
